@@ -62,23 +62,137 @@ function CampaignPreview({ artist, filename, channel, budget }: {
   );
 }
 
-function AudioAnalysis({file}:{file:File}){
- const [genre,setGenre]=useState('');
- const [mood,setMood]=useState('');
- const [references,setReferences]=useState('');
- const [url,setUrl]=useState('');
- React.useEffect(()=>{const u=URL.createObjectURL(file);setUrl(u);return()=>URL.revokeObjectURL(u)},[file]);
- const player=React.useRef<HTMLAudioElement>(null);
- const stopAt=React.useRef<number|null>(null);
- const stamp=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
- function playClip(start:number,end:number){if(player.current){player.current.currentTime=start;stopAt.current=end;void player.current.play().catch(()=>{});}}
+type Clip = AudioReport['profile']['clips'][number];
 
- const [report,setReport]=useState<AudioReport|null>(null);
- const [busy,setBusy]=useState(false);
- const [error,setError]=useState('');
- async function run(){setBusy(true);setError('');setReport(null);try{setReport(await analyzeAudio(file));}catch(e){setError(e instanceof Error?e.message:'Unable to decode audio. Try WAV or MP3.');}finally{setBusy(false);}}
- return <div><button disabled={busy} onClick={run}>{busy?'Analyzing audio…':'Analyze track'}</button>{error&&<p role="alert">{error}</p>}{report&&<div><h3>Audio report</h3><svg viewBox="0 0 384 80" width="100%" role="img" aria-label="Audio waveform">{report.waveform.map((v,i)=><rect key={i} x={i*4} y={40-Math.min(39,v*39)} width="3" height={Math.max(1,Math.min(78,v*78))} fill="#c5f56b"/>)}</svg><dl><dt>Estimated tempo</dt><dd>{report.bpm===null?'Uncertain':report.bpm+' BPM'} · rhythmic correlation {Math.round(report.confidence*100)}%</dd><dt>Duration</dt><dd>{Math.floor(report.duration/60)}:{String(Math.floor(report.duration%60)).padStart(2,'0')}</dd><dt>RMS level / sample peak</dt><dd>{report.rmsDb.toFixed(1)} / {report.peakDb.toFixed(1)} dBFS</dd><dt>Level variation (10th–90th percentile)</dt><dd>{report.dynamicRange.toFixed(1)} dB</dd><dt>Approximate spectral balance</dt><dd>{['Low','Mid','High'].map((name,i)=><div key={name}>{name} · {report.bands[i].toFixed(0)}% <progress max={100} value={report.bands[i]}/></div>)}</dd><dt>Decoded audio</dt><dd>{report.sampleRate} Hz · {report.channels} channels</dd></dl><h3>Music profile</h3><dl><dt>Estimated musical key</dt><dd>{report.profile.key??'Uncertain'}</dd><dt>Signal character</dt><dd>{report.profile.activity} · {report.profile.brightness}</dd></dl><h3>Promotional clip candidates</h3><audio ref={player} src={url} controls onTimeUpdate={()=>{if(player.current&&stopAt.current!==null&&player.current.currentTime>=stopAt.current){player.current.pause();stopAt.current=null;}}}/>{report.profile.clips.map(c=><button key={c.start} onClick={()=>playClip(c.start,c.end)}>Play {stamp(c.start)}–{stamp(c.end)} · relative energy rank {c.score}/100</button>)}<small>Ranked by signal level and contrast, not predicted virality.</small><h3>Artist-confirmed context</h3><label>Genre / subgenre<input value={genre} onChange={e=>setGenre(e.target.value)} placeholder="e.g. peak-time techno"/></label><label>Mood<input value={mood} onChange={e=>setMood(e.target.value)} placeholder="e.g. dark, euphoric"/></label><label>Similar artists<input value={references} onChange={e=>setReferences(e.target.value)} placeholder="Your reference artists"/></label><small>Automatic genre, mood and artist similarity models are not connected. These fields are manual.</small><small>Signal estimates, not LUFS. Tempo may be half/double the musical tempo. No audio leaves your browser.</small></div>}</div>
+function timestamp(seconds: number) {
+  return Math.floor(seconds / 60) + ':' + (seconds % 60).toFixed(1).padStart(4, '0');
 }
+
+function AudioAnalysis({file}: {file: File}) {
+  const [url, setUrl] = useState('');
+  const [report, setReport] = useState<AudioReport | null>(null);
+  const [clip, setClip] = useState<Clip | null>(null);
+  const [position, setPosition] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const player = React.useRef<HTMLAudioElement>(null);
+  const stopAt = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+
+  async function run() {
+    setBusy(true);
+    setError('');
+    setReport(null);
+    setClip(null);
+    setPosition(0);
+    stopAt.current = null;
+    try {
+      const result = await analyzeAudio(file);
+      setReport(result);
+      setClip(result.profile.clips[0] ?? null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to decode audio. Try WAV or MP3.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function seek(time: number) {
+    const audio = player.current;
+    if (!audio) return;
+    stopAt.current = null;
+    audio.currentTime = time;
+    setPosition(time);
+  }
+
+  function playClip() {
+    const audio = player.current;
+    if (!audio || !clip) return;
+    seek(clip.start);
+    stopAt.current = clip.end;
+    void audio.play().catch(() => {
+      stopAt.current = null;
+      setError('Could not play the clip. Try the audio controls.');
+    });
+  }
+
+  function updatePosition(event: React.SyntheticEvent<HTMLAudioElement>) {
+    const audio = event.currentTarget;
+    const end = stopAt.current;
+    if (end !== null && audio.currentTime >= end) {
+      audio.pause();
+      seek(end);
+    }
+    setPosition(audio.currentTime);
+  }
+
+  const duration = report?.duration ?? 0;
+  const x = (seconds: number) => duration > 0 ? 384 * seconds / duration : 0;
+  // Suppress weak rhythm estimates until the detector is validated against known tempos.
+  const tempo = report && report.confidence >= 0.25 ? report.bpm : null;
+
+  return (
+    <div>
+      <button disabled={busy} onClick={run}>{busy ? 'Analyzing audio…' : 'Analyze track'}</button>
+      {error && <p role="alert">{error}</p>}
+      {report && <div>
+        <h3>Choose a promotional clip</h3>
+        <p>These suggestions highlight energetic sections. Adjust the clip around the musical change you want listeners to hear.</p>
+        <svg viewBox="0 0 384 80" width="100%" role="img" aria-label="Audio waveform with clip regions and playback position">
+          {report.waveform.map((value, i) => <rect key={i} x={i * 4} y={40 - Math.min(39, value * 39)} width="3" height={Math.max(1, Math.min(78, value * 78))} fill="#c5f56b" />)}
+          {report.profile.clips.map(candidate => <rect key={candidate.start} x={x(candidate.start)} y="2" width={x(candidate.end - candidate.start)} height="76" fill="none" stroke="#c5f56b" strokeDasharray="2 3" />)}
+          {clip && <rect x={x(clip.start)} y="2" width={x(clip.end - clip.start)} height="76" fill="#80adff" fillOpacity=".23" stroke="#80adff" strokeWidth="2" />}
+          {clip && [clip.start, clip.end].map((time, index) => <line key={index} x1={x(time)} x2={x(time)} y1="0" y2="80" stroke="#80adff" strokeWidth="3" />)}
+          <line x1={x(position)} x2={x(position)} y1="0" y2="80" stroke="white" strokeWidth="2" />
+        </svg>
+        <audio ref={player} src={url} controls onTimeUpdate={updatePosition} />
+        {report.profile.clips.map(candidate => <button key={candidate.start} onClick={() => {
+          setClip(candidate);
+          player.current?.pause();
+          seek(candidate.start);
+        }}>{timestamp(candidate.start)}–{timestamp(candidate.end)}</button>)}
+        {clip && <div>
+          <label>Start · {timestamp(clip.start)}<input type="range" min={0} max={clip.end - 0.5} step="any" value={clip.start} onChange={event => {
+            const time = Number(event.target.value);
+            setClip({...clip, start: time});
+            player.current?.pause();
+            seek(time);
+          }} /></label>
+          <label>End · {timestamp(clip.end)}<input type="range" min={clip.start + 0.5} max={duration} step="any" value={clip.end} onChange={event => {
+            setClip({...clip, end: Number(event.target.value)});
+            player.current?.pause();
+            stopAt.current = null;
+          }} /></label>
+          <button onClick={playClip}>Play selected clip</button>
+        </div>}
+        <h3>Music profile</h3>
+        <dl>
+          <dt>Tempo</dt><dd>{tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)'}</dd>
+          <dt>Genre and mood</dt><dd>Automatic detection unavailable</dd>
+          <dt>Similar artists</dt><dd>Reference matching unavailable</dd>
+        </dl>
+        <details>
+          <summary>Technical details</summary>
+          <dl>
+            <dt>Duration</dt><dd>{timestamp(duration)}</dd>
+            <dt>Estimated key</dt><dd>{report.profile.key ?? 'Uncertain'}</dd>
+            <dt>Rhythmic correlation</dt><dd>{Math.round(report.confidence * 100)}%</dd>
+            <dt>RMS level / sample peak</dt><dd>{report.rmsDb.toFixed(1)} / {report.peakDb.toFixed(1)} dBFS</dd>
+            <dt>Level variation</dt><dd>{report.dynamicRange.toFixed(1)} dB</dd>
+            <dt>Approximate spectral balance</dt><dd>{['Low', 'Mid', 'High'].map((name, i) => <div key={name}>{name} · {report.bands[i].toFixed(0)}%</div>)}</dd>
+            <dt>Decoded audio</dt><dd>{report.sampleRate} Hz · {report.channels} channels</dd>
+          </dl>
+        </details>
+      </div>}
+    </div>
+  );
+}
+
 function App(){
  const [track,setTrack]=useState<File|null>(null);
  const [artist,setArtist]=useState('');
