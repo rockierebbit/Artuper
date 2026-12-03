@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
+import {analyzeAudio,type AudioReport} from './audio';
 const campaignPlans = {
   Meta: {
     audience: 'Start with listeners interested in your genre and similar artists. Focus on the locations where you already see listener activity.',
@@ -61,12 +62,19 @@ function CampaignPreview({ artist, filename, channel, budget }: {
   );
 }
 
+function AudioAnalysis({file}:{file:File}){
+ const [report,setReport]=useState<AudioReport|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ async function run(){setBusy(true);setError('');setReport(null);try{setReport(await analyzeAudio(file));}catch(e){setError(e instanceof Error?e.message:'Unable to decode audio. Try WAV or MP3.');}finally{setBusy(false);}}
+ return <div><button disabled={busy} onClick={run}>{busy?'Analyzing audio…':'Analyze track'}</button>{error&&<p role="alert">{error}</p>}{report&&<div><h3>Audio report</h3><svg viewBox="0 0 384 80" width="100%" role="img" aria-label="Audio waveform">{report.waveform.map((v,i)=><rect key={i} x={i*4} y={40-Math.min(39,v*39)} width="3" height={Math.max(1,Math.min(78,v*78))} fill="#c5f56b"/>)}</svg><dl><dt>Estimated tempo</dt><dd>{report.bpm===null?'Uncertain':report.bpm+' BPM'} · rhythmic correlation {Math.round(report.confidence*100)}%</dd><dt>Duration</dt><dd>{Math.floor(report.duration/60)}:{String(Math.floor(report.duration%60)).padStart(2,'0')}</dd><dt>RMS level / sample peak</dt><dd>{report.rmsDb.toFixed(1)} / {report.peakDb.toFixed(1)} dBFS</dd><dt>Level variation (10th–90th percentile)</dt><dd>{report.dynamicRange.toFixed(1)} dB</dd><dt>Approximate spectral balance</dt><dd>{['Low','Mid','High'].map((name,i)=><div key={name}>{name} · {report.bands[i].toFixed(0)}% <progress max={100} value={report.bands[i]}/></div>)}</dd><dt>Decoded audio</dt><dd>{report.sampleRate} Hz · {report.channels} channels</dd></dl><small>Signal estimates, not genre classification or LUFS. Tempo may be half/double the musical tempo. No audio leaves your browser.</small></div>}</div>
+}
 function App(){
  const [track,setTrack]=useState<File|null>(null);
  const [artist,setArtist]=useState('');
  const [budget,setBudget]=useState('0');
  const [channel,setChannel]=useState<keyof typeof campaignPlans>('Meta');
  const [draft,setDraft]=useState(false);
- return <main><header><strong>artuper.</strong><span>Prototype · No live advertising</span></header><h1>Grow real fans.</h1><p>Build your next music campaign.</p><section><h2>01 / Your release</h2><label>Artist<input value={artist} onChange={e=>{setArtist(e.target.value);setDraft(false)}} placeholder="Artist name"/></label><label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={e=>{setTrack(e.target.files?.[0]??null);setDraft(false)}}/></label><p>{track?track.name+' · '+(track.size/1048576).toFixed(1)+' MB · selected locally':'No track selected'}</p><small>Audio analysis is not connected yet. Files are not uploaded.</small></section><section><h2>02 / Campaign draft</h2><label>Channel<select value={channel} onChange={e=>{setChannel(e.target.value as keyof typeof campaignPlans);setDraft(false)}}><option>Meta</option><option>YouTube</option></select></label><label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={e=>{setBudget(e.target.value);setDraft(false)}}/></label><button disabled={!track||!artist.trim()||!budget||!Number.isFinite(Number(budget))||Number(budget)<0||Number(budget)>100000} onClick={()=>setDraft(true)}>Preview campaign draft</button>{draft && track && <CampaignPreview artist={artist.trim()} filename={track.name} channel={channel} budget={Number(budget)} />}</section><section><h2>03 / Fan acquisition</h2><p>No campaign data yet.</p><small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small></section></main>
+ return <main><header><strong>artuper.</strong><span>Prototype · No live advertising</span></header><h1>Grow real fans.</h1><p>Build your next music campaign.</p><section><h2>01 / Your release</h2><label>Artist<input value={artist} onChange={e=>{setArtist(e.target.value);setDraft(false)}} placeholder="Artist name"/></label><label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={e=>{setTrack(e.target.files?.[0]??null);setDraft(false)}}/></label><p>{track?track.name+' · '+(track.size/1048576).toFixed(1)+' MB · selected locally':'No track selected'}</p><small>Files are processed locally and are not uploaded.</small>{track&&<AudioAnalysis key={track.name+track.size+track.lastModified} file={track}/> }</section><section><h2>02 / Campaign draft</h2><label>Channel<select value={channel} onChange={e=>{setChannel(e.target.value as keyof typeof campaignPlans);setDraft(false)}}><option>Meta</option><option>YouTube</option></select></label><label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={e=>{setBudget(e.target.value);setDraft(false)}}/></label><button disabled={!track||!artist.trim()||!budget||!Number.isFinite(Number(budget))||Number(budget)<0||Number(budget)>100000} onClick={()=>setDraft(true)}>Preview campaign draft</button>{draft && track && <CampaignPreview artist={artist.trim()} filename={track.name} channel={channel} budget={Number(budget)} />}</section><section><h2>03 / Fan acquisition</h2><p>No campaign data yet.</p><small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small></section></main>
 }
 createRoot(document.getElementById('root')!).render(<App/>);
