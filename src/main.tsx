@@ -62,6 +62,59 @@ function CampaignPreview({ artist, filename, channel, budget }: {
   );
 }
 
+// Sample log-spaced frequency bins across the full track using Hann-windowed Goertzel estimates.
+async function createSpectrogram(file: File) {
+  const context = new AudioContext();
+  try {
+    const audio = await context.decodeAudioData(await file.arrayBuffer());
+    const width = 384;
+    const height = 48;
+    const size = 4096;
+    const bins = Array.from({length: height}, (_, y) => {
+      const hz = 40 * (12000 / 40) ** (1 - y / (height - 1));
+      return 2 * Math.cos(2 * Math.PI * hz / audio.sampleRate);
+    });
+    const window = Float32Array.from({length: size}, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (size - 1)));
+    const left = audio.getChannelData(0);
+    const right = audio.numberOfChannels > 1 ? audio.getChannelData(1) : left;
+    const frame = new Float32Array(size);
+    const levels = new Float32Array(width * height);
+    let peak = -120;
+    for (let x = 0; x < width; x++) {
+      const start = Math.round((x + 0.5) * audio.length / width) - size / 2;
+      for (let i = 0; i < size; i++) frame[i] = ((left[start + i] ?? 0) + (right[start + i] ?? 0)) * 0.5 * window[i];
+      for (let y = 0; y < height; y++) {
+        const coefficient = bins[y];
+        let previous = 0;
+        let older = 0;
+        for (let i = 0; i < size; i++) {
+          const value = frame[i] + coefficient * previous - older;
+          older = previous;
+          previous = value;
+        }
+        const power = previous ** 2 + older ** 2 - coefficient * previous * older;
+        const level = 10 * Math.log10(Math.max(1e-12, power / size ** 2));
+        levels[y * width + x] = level;
+        peak = Math.max(peak, level);
+      }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const paint = canvas.getContext('2d');
+    if (!paint) return '';
+    const image = paint.createImageData(width, height);
+    for (let i = 0; i < levels.length; i++) {
+      const energy = Math.max(0, Math.min(1, (levels[i] - Math.max(-65, peak - 55)) / 55));
+      image.data.set([12 + 224 * energy ** 2, 15 + 210 * energy, 29 + 133 * Math.sqrt(energy), 255], i * 4);
+    }
+    paint.putImageData(image, 0, 0);
+    return canvas.toDataURL();
+  } finally {
+    await context.close();
+  }
+}
+
 type Clip = AudioReport['profile']['clips'][number];
 
 function timestamp(seconds: number) {
@@ -70,6 +123,8 @@ function timestamp(seconds: number) {
 
 function AudioAnalysis({file}: {file: File}) {
   const [url, setUrl] = useState('');
+  const [spectrum, setSpectrum] = useState('');
+  const [showSpectrum, setShowSpectrum] = useState(true);
   const [report, setReport] = useState<AudioReport | null>(null);
   const [clip, setClip] = useState<Clip | null>(null);
   const [position, setPosition] = useState(0);
@@ -88,6 +143,7 @@ function AudioAnalysis({file}: {file: File}) {
     setBusy(true);
     setError('');
     setReport(null);
+    setSpectrum('');
     setClip(null);
     setPosition(0);
     stopAt.current = null;
@@ -95,6 +151,7 @@ function AudioAnalysis({file}: {file: File}) {
       const result = await analyzeAudio(file);
       setReport(result);
       setClip(result.profile.clips[0] ?? null);
+      setSpectrum(await createSpectrogram(file).catch(() => ''));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to decode audio. Try WAV or MP3.');
     } finally {
@@ -143,13 +200,20 @@ function AudioAnalysis({file}: {file: File}) {
       {report && <div>
         <h3>Choose a promotional clip</h3>
         <p>These suggestions highlight energetic sections. Adjust the clip around the musical change you want listeners to hear.</p>
-        <svg viewBox="0 0 384 80" width="100%" role="img" aria-label="Audio waveform with clip regions and playback position">
-          {report.waveform.map((value, i) => <rect key={i} x={i * 4} y={40 - Math.min(39, value * 39)} width="3" height={Math.max(1, Math.min(78, value * 78))} fill="#c5f56b" />)}
+        {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Show waveform' : 'Show spectrogram'}</button>}
+        {spectrum && showSpectrum && <small>40 Hz at the bottom, 12 kHz at the top. Brighter colors show stronger frequencies. Click the plot to seek.</small>}
+        <svg viewBox="0 0 384 80" width="100%" role="img" aria-label={spectrum && showSpectrum ? 'Spectrogram with clip regions and playback position' : 'Audio waveform with clip regions and playback position'} onClick={event => {
+          const bounds = event.currentTarget.getBoundingClientRect();
+          seek(duration * Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)));
+        }}>
+          {spectrum && showSpectrum && <image href={spectrum} width="384" height="80" preserveAspectRatio="none" />}
+          {(!spectrum || !showSpectrum) && report.waveform.map((value, i) => <rect key={i} x={i * 4} y={40 - Math.min(39, value * 39)} width="3" height={Math.max(1, Math.min(78, value * 78))} fill="#c5f56b" />)}
           {report.profile.clips.map(candidate => <rect key={candidate.start} x={x(candidate.start)} y="2" width={x(candidate.end - candidate.start)} height="76" fill="none" stroke="#c5f56b" strokeDasharray="2 3" />)}
           {clip && <rect x={x(clip.start)} y="2" width={x(clip.end - clip.start)} height="76" fill="#80adff" fillOpacity=".23" stroke="#80adff" strokeWidth="2" />}
           {clip && [clip.start, clip.end].map((time, index) => <line key={index} x1={x(time)} x2={x(time)} y1="0" y2="80" stroke="#80adff" strokeWidth="3" />)}
           <line x1={x(position)} x2={x(position)} y1="0" y2="80" stroke="white" strokeWidth="2" />
         </svg>
+        <div style={{display: 'flex', justifyContent: 'space-between'}}><small>0:00</small><small>{timestamp(duration / 2)}</small><small>{timestamp(duration)}</small></div>
         <audio ref={player} src={url} controls onTimeUpdate={updatePosition} />
         {report.profile.clips.map(candidate => <button key={candidate.start} onClick={() => {
           setClip(candidate);
