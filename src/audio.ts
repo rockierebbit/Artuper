@@ -1,4 +1,5 @@
-export type AudioReport={duration:number; bpm:number|null; confidence:number; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number};
+import {profileAudio,type MusicProfile} from './music';
+export type AudioReport={duration:number; bpm:number|null; confidence:number; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile};
 const db=(v:number)=>20*Math.log10(Math.max(v,1e-8));
 export async function analyzeAudio(file:File):Promise<AudioReport>{
  if(file.size>100*1024*1024)throw new Error('Choose an audio file under 100 MB.');
@@ -25,6 +26,6 @@ export async function analyzeAudio(file:File):Promise<AudioReport>{
  const scores:{lag:number;score:number}[]=[];
  for(let lag=33;lag<=100;lag++){let xy=0,xx=0,yy=0;for(let i=lag;i<centered.length;i++){const x=centered[i],y=centered[i-lag];xy+=x*y;xx+=x*x;yy+=y*y;}scores.push({lag,score:xy/Math.sqrt(Math.max(1e-12,xx*yy))});}
  scores.sort((a,b)=>b.score-a.score);const best=scores[0];const total=lo+mi+hi||1;
- return {duration:b.duration,bpm:b.duration>=8&&best.score>.12?Math.round(6000/best.lag):null,confidence:Math.max(0,best.score),rmsDb:db(Math.sqrt(sum/n)),peakDb:db(peak),dynamicRange:levels.length>1?levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]:0,bands:[lo,mi,hi].map(v=>100*v/total),waveform,sampleRate:sr,channels:b.numberOfChannels};
+ return {duration:b.duration,bpm:b.duration>=8&&best.score>.12?Math.round(6000/best.lag):null,confidence:Math.max(0,best.score),rmsDb:db(Math.sqrt(sum/n)),peakDb:db(peak),dynamicRange:levels.length>1?levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]:0,bands:[lo,mi,hi].map(v=>100*v/total),waveform,sampleRate:sr,channels:b.numberOfChannels,profile:profileAudio(b,envelope,[lo,mi,hi].map(v=>100*v/total))};
  }finally{await ctx.close();}
 }
