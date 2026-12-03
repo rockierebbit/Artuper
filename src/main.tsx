@@ -1,12 +1,72 @@
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
+const campaignPlans = {
+  Meta: {
+    audience: 'Start with listeners interested in your genre and similar artists. Focus on the locations where you already see listener activity.',
+    first: 'Short vertical video',
+    second: 'Alternate hook for the same audience',
+    callToAction: 'Hear the track and follow for the next release.',
+  },
+  YouTube: {
+    audience: 'Start with listeners watching videos about your genre and similar artists. Focus on the locations where you already see listener activity.',
+    first: 'Main video teaser',
+    second: 'Alternate opening for the same audience',
+    callToAction: 'Listen to the full track and subscribe for the next release.',
+  },
+};
+
+const currency = new Intl.NumberFormat('en-PL', { style: 'currency', currency: 'PLN' });
+
+function CampaignPreview({ artist, filename, channel, budget }: {
+  artist: string;
+  filename: string;
+  channel: keyof typeof campaignPlans;
+  budget: number;
+}) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const plan = campaignPlans[channel];
+  const cents = Math.round(budget * 100);
+  const first = Math.round(cents * 0.7);
+  const title = filename.replace(/\.[^.]+$/, '').trim().replace(/^.+?\s+[-–—]\s+/, '') || filename;
+  const ad = 'Discover “' + title + '” by ' + artist + '. ' + plan.callToAction;
+
+  async function copyAd() {
+    try {
+      await navigator.clipboard.writeText(ad);
+      setCopyStatus('Ad copy copied.');
+    } catch {
+      setCopyStatus('Select the ad text to copy it manually.');
+    }
+  }
+
+  return (
+    <div>
+      <h3>{title} · {artist} · {channel}</h3>
+      <dl>
+        <dt><strong>Campaign objective</strong></dt>
+        <dd>Drive visits to the track page. Compare the cost per visit across the two creatives.</dd>
+        <dt><strong>Audience</strong></dt>
+        <dd>{plan.audience}</dd>
+        <dt><strong>Suggested budget · {currency.format(cents / 100)}</strong></dt>
+        <dd>{plan.first} · {currency.format(first / 100)}</dd>
+        <dd>{plan.second} · {currency.format((cents - first) / 100)}</dd>
+        <dt><strong>Ad copy</strong></dt>
+        <dd>{ad}</dd>
+      </dl>
+      <button type="button" onClick={copyAd}>Copy ad text</button>
+      <p role="status">{copyStatus}</p>
+      <small>Local preview only. Nothing launched or saved.</small>
+    </div>
+  );
+}
+
 function App(){
  const [track,setTrack]=useState<File|null>(null);
  const [artist,setArtist]=useState('');
  const [budget,setBudget]=useState('0');
- const [channel,setChannel]=useState('Meta');
+ const [channel,setChannel]=useState<keyof typeof campaignPlans>('Meta');
  const [draft,setDraft]=useState(false);
- return <main><header><strong>artuper.</strong><span>Prototype · No live advertising</span></header><h1>Grow real fans.</h1><p>Build your next music campaign.</p><section><h2>01 / Your release</h2><label>Artist<input value={artist} onChange={e=>{setArtist(e.target.value);setDraft(false)}} placeholder="Artist name"/></label><label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={e=>{setTrack(e.target.files?.[0]??null);setDraft(false)}}/></label><p>{track?track.name+' · '+(track.size/1048576).toFixed(1)+' MB · selected locally':'No track selected'}</p><small>Audio analysis is not connected yet. Files are not uploaded.</small></section><section><h2>02 / Campaign draft</h2><label>Channel<select value={channel} onChange={e=>{setChannel(e.target.value);setDraft(false)}}><option>Meta</option><option>YouTube</option></select></label><label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={e=>{setBudget(e.target.value);setDraft(false)}}/></label><button disabled={!track||!artist.trim()||!budget||!Number.isFinite(Number(budget))||Number(budget)<0||Number(budget)>100000} onClick={()=>setDraft(true)}>Preview campaign draft</button>{draft&&<p role="status">{artist} · {track?.name} · {channel} · PLN {Number(budget).toFixed(2)}. Local preview only; nothing launched or saved.</p>}</section><section><h2>03 / Fan acquisition</h2><p>No campaign data yet.</p><small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small></section></main>
+ return <main><header><strong>artuper.</strong><span>Prototype · No live advertising</span></header><h1>Grow real fans.</h1><p>Build your next music campaign.</p><section><h2>01 / Your release</h2><label>Artist<input value={artist} onChange={e=>{setArtist(e.target.value);setDraft(false)}} placeholder="Artist name"/></label><label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={e=>{setTrack(e.target.files?.[0]??null);setDraft(false)}}/></label><p>{track?track.name+' · '+(track.size/1048576).toFixed(1)+' MB · selected locally':'No track selected'}</p><small>Audio analysis is not connected yet. Files are not uploaded.</small></section><section><h2>02 / Campaign draft</h2><label>Channel<select value={channel} onChange={e=>{setChannel(e.target.value as keyof typeof campaignPlans);setDraft(false)}}><option>Meta</option><option>YouTube</option></select></label><label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={e=>{setBudget(e.target.value);setDraft(false)}}/></label><button disabled={!track||!artist.trim()||!budget||!Number.isFinite(Number(budget))||Number(budget)<0||Number(budget)>100000} onClick={()=>setDraft(true)}>Preview campaign draft</button>{draft && track && <CampaignPreview artist={artist.trim()} filename={track.name} channel={channel} budget={Number(budget)} />}</section><section><h2>03 / Fan acquisition</h2><p>No campaign data yet.</p><small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small></section></main>
 }
 createRoot(document.getElementById('root')!).render(<App/>);
