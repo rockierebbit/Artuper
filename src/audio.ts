@@ -1,6 +1,58 @@
 import {profileAudio,type MusicProfile} from './music';
 export type AudioReport={duration:number; bpm:number|null; confidence:number; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile};
 const db=(v:number)=>20*Math.log10(Math.max(v,1e-8));
+function estimateTempo(samples: Float32Array, sampleRate: number) {
+  const stride = 16;
+  const hop = Math.max(1, Math.round(sampleRate / stride / 100));
+  const rate = sampleRate / (stride * hop);
+  const alpha = 1 - Math.exp(-2 * Math.PI * 140 * stride / sampleRate);
+  const envelope: number[] = [];
+  let filtered = 0;
+  let power = 0;
+  for (let i = 0, count = 0; i < samples.length; i += stride) {
+    filtered += alpha * (samples[i] - filtered);
+    power += filtered * filtered;
+    if (++count === hop) {
+      envelope.push(Math.log1p(100 * Math.sqrt(power / hop)));
+      count = 0;
+      power = 0;
+    }
+  }
+  const onsets = envelope.map((level, i) => Math.max(0, level - envelope[Math.max(0, i - 2)]));
+  const seconds = onsets.length / rate;
+  const windows: number[][] = [];
+  for (let start = 0; start + 8 <= seconds; start += 30) {
+    const segment = onsets.slice(Math.round(start * rate), Math.round((start + 30) * rate));
+    const mean = segment.reduce((sum, value) => sum + value, 0) / segment.length;
+    windows.push(segment.map(value => value - mean));
+  }
+  let bpm: number | null = null;
+  let confidence = 0;
+  for (let candidate = 60; candidate <= 200; candidate++) {
+    const lag = 60 * rate / candidate;
+    const whole = Math.floor(lag);
+    const fraction = lag - whole;
+    const scores = windows.map(segment => {
+      let xy = 0, xx = 0, yy = 0;
+      for (let i = whole + 1; i < segment.length; i++) {
+        const x = segment[i];
+        const y = (1 - fraction) * segment[i - whole] + fraction * segment[i - whole - 1];
+        xy += x * y;
+        xx += x * x;
+        yy += y * y;
+      }
+      return xy / Math.sqrt(Math.max(1e-12, xx * yy));
+    }).sort((a, b) => b - a);
+    // Long tracks should support the same tempo in at least two distinct sections.
+    const score = scores[1] ?? scores[0] ?? 0;
+    if (score > confidence) {
+      confidence = score;
+      bpm = candidate;
+    }
+  }
+  return {bpm: confidence >= 0.25 ? bpm : null, confidence};
+}
+
 export async function analyzeAudio(file:File):Promise<AudioReport>{
  if(file.size>100*1024*1024)throw new Error('Choose an audio file under 100 MB.');
  const ctx=new AudioContext();
@@ -21,11 +73,8 @@ export async function analyzeAudio(file:File):Promise<AudioReport>{
  }
  for(let i=0;i+100<=envelope.length;i+=100)levels.push(db(Math.sqrt(envelope.slice(i,i+100).reduce((s,v)=>s+v*v,0)/100)));
  levels.sort((a,b)=>a-b);
- const onset=envelope.map((v,i)=>Math.max(0,Math.log1p(v*100)-Math.log1p((envelope[i-1]??v)*100)));
- const mean=onset.reduce((s,v)=>s+v,0)/Math.max(1,onset.length);const centered=onset.map(v=>v-mean);
- const scores:{lag:number;score:number}[]=[];
- for(let lag=33;lag<=100;lag++){let xy=0,xx=0,yy=0;for(let i=lag;i<centered.length;i++){const x=centered[i],y=centered[i-lag];xy+=x*y;xx+=x*x;yy+=y*y;}scores.push({lag,score:xy/Math.sqrt(Math.max(1e-12,xx*yy))});}
- scores.sort((a,b)=>b.score-a.score);const best=scores[0];const total=lo+mi+hi||1;
- return {duration:b.duration,bpm:b.duration>=8&&best.score>.12?Math.round(6000/best.lag):null,confidence:Math.max(0,best.score),rmsDb:db(Math.sqrt(sum/n)),peakDb:db(peak),dynamicRange:levels.length>1?levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]:0,bands:[lo,mi,hi].map(v=>100*v/total),waveform,sampleRate:sr,channels:b.numberOfChannels,profile:profileAudio(b,envelope,[lo,mi,hi].map(v=>100*v/total))};
+ const tempo = estimateTempo(channels[0], sr);
+ const total=lo+mi+hi||1;
+ return {duration:b.duration,...tempo,rmsDb:db(Math.sqrt(sum/n)),peakDb:db(peak),dynamicRange:levels.length>1?levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]:0,bands:[lo,mi,hi].map(v=>100*v/total),waveform,sampleRate:sr,channels:b.numberOfChannels,profile:profileAudio(b,envelope,[lo,mi,hi].map(v=>100*v/total))};
  }finally{await ctx.close();}
 }
