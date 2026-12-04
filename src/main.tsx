@@ -147,14 +147,20 @@ async function classifyMusic(file: File): Promise<MusicTags> {
       scores.set(label, (scores.get(label) ?? 0) + score);
     }
   }
-  function suggest(labels: string[], fallback: string) {
+  function suggest(labels: string[], fallback: string, showAlternatives = false) {
     const ranked = labels.map(label => ({label, score: scores.get(label) ?? 0})).sort((a, b) => b.score - a.score);
     const [first, second] = ranked;
-    if (first.label === fallback || first.score <= 0) return 'Unclear';
+    if (first.score <= 0) return 'Unclear';
+    if (showAlternatives && (first.label === fallback || second.label === fallback || first.score < second.score * 1.2)) {
+      const alternatives = ranked.filter(item => item.label !== fallback && item.score > 0).slice(0, 2);
+      if (!alternatives.length) return 'Unclear';
+      return alternatives.map(item => item.label).join(' / ') + ' (tentative)';
+    }
+    if (first.label === fallback) return 'Unclear';
     if (first.score < second.score * 1.2) return second.label === fallback ? 'Unclear' : first.label + ' / ' + second.label;
     return first.label;
   }
-  return {genre: suggest(genres, 'other music'), mood: suggest(moods, 'neutral')};
+  return {genre: suggest(genres, 'other music', true), mood: suggest(moods, 'neutral')};
 }
 
 type Clip = AudioReport['profile']['clips'][number];
