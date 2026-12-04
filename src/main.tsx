@@ -115,6 +115,48 @@ async function createSpectrogram(file: File) {
   }
 }
 
+type MusicTags = {genre: string; mood: string};
+type AudioClassifier = (samples: Float32Array, labels: string[], options: {hypothesis_template: string}) => Promise<{label: string; score: number}[]>;
+let classifier: Promise<AudioClassifier> | undefined;
+
+async function classifyMusic(file: File): Promise<MusicTags> {
+  const context = new OfflineAudioContext(1, 1, 48000);
+  const audio = await context.decodeAudioData(await file.arrayBuffer());
+  const length = Math.min(audio.length, 48000 * 10);
+  // Use three representative excerpts rather than letting an intro determine the profile.
+  const starts = [...new Set([0.25, 0.5, 0.75].map(fraction => Math.round((audio.length - length) * fraction)))];
+  const channels = Array.from({length: audio.numberOfChannels}, (_, i) => audio.getChannelData(i));
+  if (!classifier) {
+    const moduleUrl = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0';
+    classifier = import(/* @vite-ignore */ moduleUrl).then(({pipeline}) => pipeline('zero-shot-audio-classification', 'Xenova/clap-htsat-unfused', {device: 'wasm', dtype: 'q8', revision: 'c28f2883575e590e04d3146ff0713c2448d691ba'})).catch(error => {
+      classifier = undefined;
+      throw error;
+    });
+  }
+  const predict = await classifier;
+  const genres = ['techno', 'house', 'trance', 'drum and bass', 'ambient', 'dubstep', 'electropop', 'hip hop', 'pop', 'rock', 'metal', 'jazz', 'classical', 'folk', 'reggae', 'R&B', 'other music'];
+  const moods = ['energetic', 'euphoric', 'dark', 'dreamy', 'calm', 'melancholic', 'tense', 'playful', 'uplifting', 'neutral'];
+  const scores = new Map<string, number>();
+  const options = {hypothesis_template: 'A music track with a {} sound.'};
+  for (const start of starts) {
+    const samples = new Float32Array(length);
+    for (const channel of channels) {
+      for (let i = 0; i < length; i++) samples[i] += channel[start + i] / channels.length;
+    }
+    for (const {score, label} of await predict(samples, [...genres, ...moods], options)) {
+      scores.set(label, (scores.get(label) ?? 0) + score);
+    }
+  }
+  function suggest(labels: string[], fallback: string) {
+    const ranked = labels.map(label => ({label, score: scores.get(label) ?? 0})).sort((a, b) => b.score - a.score);
+    const [first, second] = ranked;
+    if (first.label === fallback || first.score <= 0) return 'Unclear';
+    if (first.score < second.score * 1.2) return second.label === fallback ? 'Unclear' : first.label + ' / ' + second.label;
+    return first.label;
+  }
+  return {genre: suggest(genres, 'other music'), mood: suggest(moods, 'neutral')};
+}
+
 type Clip = AudioReport['profile']['clips'][number];
 
 function timestamp(seconds: number) {
@@ -124,6 +166,8 @@ function timestamp(seconds: number) {
 function AudioAnalysis({file}: {file: File}) {
   const [url, setUrl] = useState('');
   const [spectrum, setSpectrum] = useState('');
+  const [tags, setTags] = useState<MusicTags | null>(null);
+  const [tagStatus, setTagStatus] = useState('');
   const [showSpectrum, setShowSpectrum] = useState(true);
   const [report, setReport] = useState<AudioReport | null>(null);
   const [clip, setClip] = useState<Clip | null>(null);
@@ -144,6 +188,8 @@ function AudioAnalysis({file}: {file: File}) {
     setError('');
     setReport(null);
     setSpectrum('');
+    setTags(null);
+    setTagStatus('');
     setClip(null);
     setPosition(0);
     stopAt.current = null;
@@ -152,6 +198,17 @@ function AudioAnalysis({file}: {file: File}) {
       setReport(result);
       setClip(result.profile.clips[0] ?? null);
       setSpectrum(await createSpectrogram(file).catch(() => ''));
+      if (result.rmsDb < -60 || result.duration < 1) {
+        setTagStatus('Not enough audible material for suggestions.');
+      } else {
+        setTagStatus('Analyzing genre and mood. The first run downloads the model.');
+        try {
+          setTags(await classifyMusic(file));
+          setTagStatus('');
+        } catch {
+          setTagStatus('Could not load or run the model. Check your connection and try Analyze track again.');
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to decode audio. Try WAV or MP3.');
     } finally {
@@ -237,9 +294,11 @@ function AudioAnalysis({file}: {file: File}) {
         <h3>Music profile</h3>
         <dl>
           <dt>Tempo</dt><dd>{tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)'}</dd>
-          <dt>Genre and mood</dt><dd>Automatic detection unavailable</dd>
-          <dt>Similar artists</dt><dd>Reference matching unavailable</dd>
+          <dt>Suggested genre</dt><dd>{tags?.genre ?? '—'}</dd>
+          <dt>Suggested mood</dt><dd>{tags?.mood ?? '—'}</dd>
+          <dt>Similar artists</dt><dd>Reference catalogue unavailable</dd>
         </dl>
+        {tagStatus && <p role="status">{tagStatus}</p>}
         <details>
           <summary>Technical details</summary>
           <dl>
