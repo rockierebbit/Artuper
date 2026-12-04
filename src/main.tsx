@@ -386,12 +386,82 @@ function AudioAnalysis({file}: {file: File}) {
   );
 }
 
+function savedAudio(mode: 'readonly' | 'readwrite', file?: File | null): Promise<File | null> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('artuper-local-audio', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('files');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const transaction = db.transaction('files', mode);
+      const files = transaction.objectStore('files');
+      if (mode === 'readonly') {
+        const request = files.get('last');
+        transaction.oncomplete = () => {
+          db.close();
+          resolve(request.result instanceof File ? request.result : null);
+        };
+      } else {
+        if (file) files.put(file, 'last');
+        else files.delete('last');
+        transaction.oncomplete = () => {
+          db.close();
+          resolve(null);
+        };
+      }
+      transaction.onabort = () => {
+        db.close();
+        reject(transaction.error);
+      };
+    };
+  });
+}
+
+function RememberAudio({track, restore}: {track: File | null; restore: (file: File) => void}) {
+  const [saved, setSaved] = useState<File | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [status, setStatus] = useState('');
+  React.useEffect(() => {
+    let active = true;
+    savedAudio('readonly').then(file => {
+      if (!active || !file) return;
+      setSaved(file);
+      restore(file);
+    }).catch(() => {
+      if (active) setStatus('Saved audio could not be restored.');
+    }).finally(() => {
+      if (active) setBusy(false);
+    });
+    return () => { active = false; };
+  }, [restore]);
+
+  async function save(file: File | null) {
+    setBusy(true);
+    try {
+      await savedAudio('readwrite', file);
+      setSaved(file);
+      setStatus(file ? 'Saved in this browser for your next visit.' : 'Removed from browser storage.');
+    } catch {
+      setStatus('Could not update browser storage.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    {track && track !== saved && <button type="button" disabled={busy} onClick={() => void save(track)}>Remember this audio on this device</button>}
+    {saved && <button type="button" disabled={busy} onClick={() => void save(null)}>Forget saved audio</button>}
+    {status && <small role="status">{status}</small>}
+  </>;
+}
+
 function App(){
  const [track,setTrack]=useState<File|null>(null);
+ const restoreTrack = React.useCallback((file: File) => setTrack(current => current ?? file), []);
  const [artist,setArtist]=useState('');
  const [budget,setBudget]=useState('0');
  const [channel,setChannel]=useState<keyof typeof campaignPlans>('Meta');
  const [draft,setDraft]=useState(false);
- return <main><header><strong>artuper.</strong><span>Prototype · No live advertising</span></header><h1>Grow real fans.</h1><p>Build your next music campaign.</p><section><h2>01 / Your release</h2><label>Artist<input value={artist} onChange={e=>{setArtist(e.target.value);setDraft(false)}} placeholder="Artist name"/></label><label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={e=>{setTrack(e.target.files?.[0]??null);setDraft(false)}}/></label><p>{track?track.name+' · '+(track.size/1048576).toFixed(1)+' MB · selected locally':'No track selected'}</p><small>Files are processed locally and are not uploaded.</small>{track&&<AudioAnalysis key={track.name+track.size+track.lastModified} file={track}/> }</section><section><h2>02 / Campaign draft</h2><label>Channel<select value={channel} onChange={e=>{setChannel(e.target.value as keyof typeof campaignPlans);setDraft(false)}}><option>Meta</option><option>YouTube</option></select></label><label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={e=>{setBudget(e.target.value);setDraft(false)}}/></label><button disabled={!track||!artist.trim()||!budget||!Number.isFinite(Number(budget))||Number(budget)<0||Number(budget)>100000} onClick={()=>setDraft(true)}>Preview campaign draft</button>{draft && track && <CampaignPreview artist={artist.trim()} filename={track.name} channel={channel} budget={Number(budget)} />}</section><section><h2>03 / Fan acquisition</h2><p>No campaign data yet.</p><small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small></section></main>
+ return <main><header><strong>artuper.</strong><span>Prototype · No live advertising</span></header><h1>Grow real fans.</h1><p>Build your next music campaign.</p><section><h2>01 / Your release</h2><label>Artist<input value={artist} onChange={e=>{setArtist(e.target.value);setDraft(false)}} placeholder="Artist name"/></label><label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={e=>{setTrack(e.target.files?.[0]??null);setDraft(false)}}/></label><p>{track?track.name+' · '+(track.size/1048576).toFixed(1)+' MB · selected locally':'No track selected'}</p><small>Files are processed locally and are not uploaded.</small><RememberAudio track={track} restore={restoreTrack}/>{track&&<AudioAnalysis key={track.name+track.size+track.lastModified} file={track}/> }</section><section><h2>02 / Campaign draft</h2><label>Channel<select value={channel} onChange={e=>{setChannel(e.target.value as keyof typeof campaignPlans);setDraft(false)}}><option>Meta</option><option>YouTube</option></select></label><label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={e=>{setBudget(e.target.value);setDraft(false)}}/></label><button disabled={!track||!artist.trim()||!budget||!Number.isFinite(Number(budget))||Number(budget)<0||Number(budget)>100000} onClick={()=>setDraft(true)}>Preview campaign draft</button>{draft && track && <CampaignPreview artist={artist.trim()} filename={track.name} channel={channel} budget={Number(budget)} />}</section><section><h2>03 / Fan acquisition</h2><p>No campaign data yet.</p><small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small></section></main>
 }
 createRoot(document.getElementById('root')!).render(<App/>);
