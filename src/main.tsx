@@ -175,10 +175,15 @@ async function classifyMusic(file: File): Promise<MusicTags> {
   const genre = suggest(genres, 'other music', true);
   const mood = suggest(moods, 'neutral');
   const families = genre.replace(' (tentative)', '').split(' / ');
-  const candidates = [...new Set(families.flatMap(family => subgenres[family] ?? []))];
+  // House, techno and trance often share rhythmic and production features.
+  const clubFamilies = ['house', 'techno', 'trance'];
+  const comparisonFamilies = families.some(family => clubFamilies.includes(family))
+    ? [...new Set([...families, ...clubFamilies])]
+    : families;
+  const candidates = [...new Set(comparisonFamilies.flatMap(family => subgenres[family] ?? []))];
   let style = 'No supported subgenre match';
   if (candidates.length) {
-    const labels = [...candidates, ...families];
+    const labels = [...candidates, ...comparisonFamilies];
     const totals = new Map<string, number>();
     const votes = new Map<string, number>();
     for (const samples of excerpts) {
@@ -190,7 +195,7 @@ async function classifyMusic(file: File): Promise<MusicTags> {
     const [first, second] = candidates.filter(label => score(label) > 0).sort((a, b) => score(b) - score(a));
     if (first) {
       const alternative = second && score(first) < 1.2 * score(second) ? ' / ' + second : '';
-      const broadMatch = families.some(family => score(family) >= score(first));
+      const broadMatch = comparisonFamilies.some(family => score(family) >= score(first));
       const agreement = (votes.get(first) ?? 0) >= 2;
       style = first + alternative + (broadMatch || !agreement || alternative ? ' (tentative)' : '');
     }
