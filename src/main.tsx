@@ -126,6 +126,24 @@ const subgenres: Record<string, string[]> = {
   electropop: ['synthpop', 'dance pop', 'synthwave'],
 };
 
+const discogsStyles: Record<string, string[]> = {
+  "Blues": ["Boogie Woogie","Chicago Blues","Country Blues","Delta Blues","Electric Blues","Harmonica Blues","Jump Blues","Louisiana Blues","Modern Electric Blues","Piano Blues","Rhythm & Blues","Texas Blues"],
+  "Brass & Military": ["Brass Band","Marches","Military"],
+  "Children's": ["Educational","Nursery Rhymes","Story"],
+  "Classical": ["Baroque","Choral","Classical","Contemporary","Impressionist","Medieval","Modern","Neo-Classical","Neo-Romantic","Opera","Post-Modern","Renaissance","Romantic"],
+  "Electronic": ["Abstract","Acid","Acid House","Acid Jazz","Ambient","Bassline","Beatdown","Berlin-School","Big Beat","Bleep","Breakbeat","Breakcore","Breaks","Broken Beat","Chillwave","Chiptune","Dance-pop","Dark Ambient","Darkwave","Deep House","Deep Techno","Disco","Disco Polo","Donk","Downtempo","Drone","Drum n Bass","Dub","Dub Techno","Dubstep","Dungeon Synth","EBM","Electro","Electro House","Electroclash","Euro House","Euro-Disco","Eurobeat","Eurodance","Experimental","Freestyle","Future Jazz","Gabber","Garage House","Ghetto","Ghetto House","Glitch","Goa Trance","Grime","Halftime","Hands Up","Happy Hardcore","Hard House","Hard Techno","Hard Trance","Hardcore","Hardstyle","Hi NRG","Hip Hop","Hip-House","House","IDM","Illbient","Industrial","Italo House","Italo-Disco","Italodance","Jazzdance","Juke","Jumpstyle","Jungle","Latin","Leftfield","Makina","Minimal","Minimal Techno","Modern Classical","Musique Concrète","Neofolk","New Age","New Beat","New Wave","Noise","Nu-Disco","Power Electronics","Progressive Breaks","Progressive House","Progressive Trance","Psy-Trance","Rhythmic Noise","Schranz","Sound Collage","Speed Garage","Speedcore","Synth-pop","Synthwave","Tech House","Tech Trance","Techno","Trance","Tribal","Tribal House","Trip Hop","Tropical House","UK Garage","Vaporwave"],
+  "Folk, World, & Country": ["African","Bluegrass","Cajun","Canzone Napoletana","Catalan Music","Celtic","Country","Fado","Flamenco","Folk","Gospel","Highlife","Hillbilly","Hindustani","Honky Tonk","Indian Classical","Laïkó","Nordic","Pacific","Polka","Raï","Romani","Soukous","Séga","Volksmusik","Zouk","Éntekhno"],
+  "Funk / Soul": ["Afrobeat","Boogie","Contemporary R&B","Disco","Free Funk","Funk","Gospel","Neo Soul","New Jack Swing","P.Funk","Psychedelic","Rhythm & Blues","Soul","Swingbeat","UK Street Soul"],
+  "Hip Hop": ["Bass Music","Boom Bap","Bounce","Britcore","Cloud Rap","Conscious","Crunk","Cut-up/DJ","DJ Battle Tool","Electro","G-Funk","Gangsta","Grime","Hardcore Hip-Hop","Horrorcore","Instrumental","Jazzy Hip-Hop","Miami Bass","Pop Rap","Ragga HipHop","RnB/Swing","Screw","Thug Rap","Trap","Trip Hop","Turntablism"],
+  "Jazz": ["Afro-Cuban Jazz","Afrobeat","Avant-garde Jazz","Big Band","Bop","Bossa Nova","Contemporary Jazz","Cool Jazz","Dixieland","Easy Listening","Free Improvisation","Free Jazz","Fusion","Gypsy Jazz","Hard Bop","Jazz-Funk","Jazz-Rock","Latin Jazz","Modal","Post Bop","Ragtime","Smooth Jazz","Soul-Jazz","Space-Age","Swing"],
+  "Latin": ["Afro-Cuban","Baião","Batucada","Beguine","Bolero","Boogaloo","Bossanova","Cha-Cha","Charanga","Compas","Cubano","Cumbia","Descarga","Forró","Guaguancó","Guajira","Guaracha","MPB","Mambo","Mariachi","Merengue","Norteño","Nueva Cancion","Pachanga","Porro","Ranchera","Reggaeton","Rumba","Salsa","Samba","Son","Son Montuno","Tango","Tejano","Vallenato"],
+  "Non-Music": ["Audiobook","Comedy","Dialogue","Education","Field Recording","Interview","Monolog","Poetry","Political","Promotional","Radioplay","Religious","Spoken Word"],
+  "Pop": ["Ballad","Bollywood","Bubblegum","Chanson","City Pop","Europop","Indie Pop","J-pop","K-pop","Kayōkyoku","Light Music","Music Hall","Novelty","Parody","Schlager","Vocal"],
+  "Reggae": ["Calypso","Dancehall","Dub","Lovers Rock","Ragga","Reggae","Reggae-Pop","Rocksteady","Roots Reggae","Ska","Soca"],
+  "Rock": ["AOR","Acid Rock","Acoustic","Alternative Rock","Arena Rock","Art Rock","Atmospheric Black Metal","Avantgarde","Beat","Black Metal","Blues Rock","Brit Pop","Classic Rock","Coldwave","Country Rock","Crust","Death Metal","Deathcore","Deathrock","Depressive Black Metal","Doo Wop","Doom Metal","Dream Pop","Emo","Ethereal","Experimental","Folk Metal","Folk Rock","Funeral Doom Metal","Funk Metal","Garage Rock","Glam","Goregrind","Goth Rock","Gothic Metal","Grindcore","Grunge","Hard Rock","Hardcore","Heavy Metal","Indie Rock","Industrial","Krautrock","Lo-Fi","Lounge","Math Rock","Melodic Death Metal","Melodic Hardcore","Metalcore","Mod","Neofolk","New Wave","No Wave","Noise","Noisecore","Nu Metal","Oi","Parody","Pop Punk","Pop Rock","Pornogrind","Post Rock","Post-Hardcore","Post-Metal","Post-Punk","Power Metal","Power Pop","Power Violence","Prog Rock","Progressive Metal","Psychedelic Rock","Psychobilly","Pub Rock","Punk","Rock & Roll","Rockabilly","Shoegaze","Ska","Sludge Metal","Soft Rock","Southern Rock","Space Rock","Speed Metal","Stoner Rock","Surf","Symphonic Rock","Technical Death Metal","Thrash","Twist","Viking Metal","Yé-Yé"],
+  "Stage & Screen": ["Musical","Score","Soundtrack","Theme"],
+};
+
 type MusicTags = {genre: string; mood: string; style: string};
 type AudioClassifier = (samples: Float32Array, labels: string[], options: {hypothesis_template: string}) => Promise<{label: string; score: number}[]>;
 let classifier: Promise<AudioClassifier> | undefined;
@@ -145,7 +163,8 @@ async function classifyMusic(file: File): Promise<MusicTags> {
     });
   }
   const predict = await classifier;
-  const genres = ['techno', 'house', 'trance', 'breakbeat', 'drum and bass', 'ambient', 'dubstep', 'electropop', 'hip hop', 'pop', 'rock', 'metal', 'jazz', 'classical', 'folk', 'reggae', 'R&B', 'other music'];
+  // Discogs style vocabulary from the Essentia model metadata (400 classes).
+  const genres = Object.keys(discogsStyles).concat('other music');
   const moods = ['energetic', 'euphoric', 'dark', 'dreamy', 'calm', 'melancholic', 'tense', 'playful', 'uplifting', 'neutral'];
   const scores = new Map<string, number>();
   const options = {hypothesis_template: 'A music track with a {} sound.'};
@@ -176,12 +195,13 @@ async function classifyMusic(file: File): Promise<MusicTags> {
   const genre = suggest(genres, 'other music', true);
   const mood = suggest(moods, 'neutral');
   const families = genre.replace(' (tentative)', '').split(' / ');
-  // House, techno and trance often share rhythmic and production features.
-  const clubFamilies = ['house', 'techno', 'trance', 'breakbeat'];
-  const comparisonFamilies = families.some(family => clubFamilies.includes(family))
-    ? [...new Set([...families, ...clubFamilies])]
-    : families;
-  const candidates = [...new Set(comparisonFamilies.flatMap(family => subgenres[family] ?? []))];
+  const comparisonFamilies = Object.keys(discogsStyles)
+    .sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0))
+    .slice(0, 2);
+  const candidates = [...new Set(comparisonFamilies.flatMap(family => [
+    ...discogsStyles[family],
+    ...(family === 'Electronic' ? Object.values(subgenres).flat() : []),
+  ]).map(style => style.toLowerCase()))];
   let style = 'No supported subgenre match';
   if (candidates.length) {
     const labels = [...candidates, ...comparisonFamilies];
