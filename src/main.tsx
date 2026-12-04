@@ -115,7 +115,17 @@ async function createSpectrogram(file: File) {
   }
 }
 
-type MusicTags = {genre: string; mood: string};
+const subgenres: Record<string, string[]> = {
+  techno: ['melodic techno', 'peak-time techno', 'hypnotic techno', 'industrial techno', 'hard techno', 'minimal techno', 'dub techno', 'acid techno', 'Detroit techno'],
+  trance: ['progressive trance', 'uplifting trance', 'psytrance', 'tech trance', 'hard trance', 'vocal trance'],
+  house: ['deep house', 'progressive house', 'tech house', 'acid house', 'afro house', 'organic house', 'melodic house'],
+  'drum and bass': ['liquid drum and bass', 'neurofunk', 'jungle', 'jump-up drum and bass'],
+  ambient: ['dark ambient', 'drone ambient', 'ambient techno'],
+  dubstep: ['deep dubstep', 'melodic dubstep', 'brostep'],
+  electropop: ['synthpop', 'dance pop', 'synthwave'],
+};
+
+type MusicTags = {genre: string; mood: string; style: string};
 type AudioClassifier = (samples: Float32Array, labels: string[], options: {hypothesis_template: string}) => Promise<{label: string; score: number}[]>;
 let classifier: Promise<AudioClassifier> | undefined;
 
@@ -138,11 +148,13 @@ async function classifyMusic(file: File): Promise<MusicTags> {
   const moods = ['energetic', 'euphoric', 'dark', 'dreamy', 'calm', 'melancholic', 'tense', 'playful', 'uplifting', 'neutral'];
   const scores = new Map<string, number>();
   const options = {hypothesis_template: 'A music track with a {} sound.'};
+  const excerpts: Float32Array[] = [];
   for (const start of starts) {
     const samples = new Float32Array(length);
     for (const channel of channels) {
       for (let i = 0; i < length; i++) samples[i] += channel[start + i] / channels.length;
     }
+    excerpts.push(samples);
     for (const {score, label} of await predict(samples, [...genres, ...moods], options)) {
       scores.set(label, (scores.get(label) ?? 0) + score);
     }
@@ -160,7 +172,30 @@ async function classifyMusic(file: File): Promise<MusicTags> {
     if (first.score < second.score * 1.2) return second.label === fallback ? 'Unclear' : first.label + ' / ' + second.label;
     return first.label;
   }
-  return {genre: suggest(genres, 'other music', true), mood: suggest(moods, 'neutral')};
+  const genre = suggest(genres, 'other music', true);
+  const mood = suggest(moods, 'neutral');
+  const families = genre.replace(' (tentative)', '').split(' / ');
+  const candidates = [...new Set(families.flatMap(family => subgenres[family] ?? []))];
+  let style = 'No supported subgenre match';
+  if (candidates.length) {
+    const labels = [...candidates, ...families];
+    const totals = new Map<string, number>();
+    const votes = new Map<string, number>();
+    for (const samples of excerpts) {
+      const ranked = await predict(samples, labels, {hypothesis_template: 'A music track in the style of {}.'});
+      if (ranked[0]) votes.set(ranked[0].label, (votes.get(ranked[0].label) ?? 0) + 1);
+      for (const {label, score} of ranked) totals.set(label, (totals.get(label) ?? 0) + score);
+    }
+    const score = (label: string) => totals.get(label) ?? 0;
+    const [first, second] = candidates.filter(label => score(label) > 0).sort((a, b) => score(b) - score(a));
+    if (first) {
+      const alternative = second && score(first) < 1.2 * score(second) ? ' / ' + second : '';
+      const broadMatch = families.some(family => score(family) >= score(first));
+      const agreement = (votes.get(first) ?? 0) >= 2;
+      style = first + alternative + (broadMatch || !agreement || alternative ? ' (tentative)' : '');
+    }
+  }
+  return {genre, mood, style};
 }
 
 type Clip = AudioReport['profile']['clips'][number];
@@ -301,6 +336,7 @@ function AudioAnalysis({file}: {file: File}) {
         <dl>
           <dt>Tempo</dt><dd>{tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)'}</dd>
           <dt>Suggested genre</dt><dd>{tags?.genre ?? '—'}</dd>
+          <dt>Suggested subgenre</dt><dd>{tags?.style ?? '—'}</dd>
           <dt>Suggested mood</dt><dd>{tags?.mood ?? '—'}</dd>
           <dt>Similar artists</dt><dd>Reference catalogue unavailable</dd>
         </dl>
