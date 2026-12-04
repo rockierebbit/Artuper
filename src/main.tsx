@@ -116,6 +116,7 @@ async function createSpectrogram(file: File) {
 }
 
 const subgenres: Record<string, string[]> = {
+  breakbeat: ['progressive breaks', 'nu skool breaks', 'electro breaks'],
   techno: ['melodic techno', 'peak-time techno', 'hypnotic techno', 'industrial techno', 'hard techno', 'minimal techno', 'dub techno', 'acid techno', 'Detroit techno'],
   trance: ['progressive trance', 'uplifting trance', 'psytrance', 'tech trance', 'hard trance', 'vocal trance'],
   house: ['deep house', 'progressive house', 'tech house', 'acid house', 'afro house', 'organic house', 'melodic house'],
@@ -144,7 +145,7 @@ async function classifyMusic(file: File): Promise<MusicTags> {
     });
   }
   const predict = await classifier;
-  const genres = ['techno', 'house', 'trance', 'drum and bass', 'ambient', 'dubstep', 'electropop', 'hip hop', 'pop', 'rock', 'metal', 'jazz', 'classical', 'folk', 'reggae', 'R&B', 'other music'];
+  const genres = ['techno', 'house', 'trance', 'breakbeat', 'drum and bass', 'ambient', 'dubstep', 'electropop', 'hip hop', 'pop', 'rock', 'metal', 'jazz', 'classical', 'folk', 'reggae', 'R&B', 'other music'];
   const moods = ['energetic', 'euphoric', 'dark', 'dreamy', 'calm', 'melancholic', 'tense', 'playful', 'uplifting', 'neutral'];
   const scores = new Map<string, number>();
   const options = {hypothesis_template: 'A music track with a {} sound.'};
@@ -176,7 +177,7 @@ async function classifyMusic(file: File): Promise<MusicTags> {
   const mood = suggest(moods, 'neutral');
   const families = genre.replace(' (tentative)', '').split(' / ');
   // House, techno and trance often share rhythmic and production features.
-  const clubFamilies = ['house', 'techno', 'trance'];
+  const clubFamilies = ['house', 'techno', 'trance', 'breakbeat'];
   const comparisonFamilies = families.some(family => clubFamilies.includes(family))
     ? [...new Set([...families, ...clubFamilies])]
     : families;
@@ -251,8 +252,10 @@ function AudioAnalysis({file}: {file: File}) {
         try {
           setTags(await classifyMusic(file));
           setTagStatus('');
-        } catch {
-          setTagStatus('Could not load or run the model. Check your connection and try Analyze track again.');
+        } catch (error) {
+          classifier = undefined;
+          console.error('Artuper genre analysis failed', error);
+          setTagStatus('Genre analysis failed. Select Analyze track to retry.');
         }
       }
     } catch (e) {
