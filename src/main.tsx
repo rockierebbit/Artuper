@@ -1,13 +1,222 @@
+import {encodeWavClip} from './clip';
 import VideoStudio from './VideoStudio';
 import CampaignPlan, {type CreativeSelection} from './CampaignPlan';
 import TrackProfileEditor, {type TrackCorrections} from './TrackProfile';
 import ReleaseOutreach from './ReleaseOutreach';
 import ReleaseProjectsPanel from './ReleaseProjectsPanel';
 import useReleaseWorkspace from './useReleaseWorkspace';
+import ReleaseJourney, {PromotionDirection, hashForStep, journeyPath, stepFromHash, type JourneyStep} from './ReleaseJourney';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
+import './workflow.css';
 import {analyzeAudio,type AudioReport} from './audio';
+const campaignPlans = {
+  Meta: {
+    audience: 'Start with listeners interested in your genre and similar artists. Focus on the locations where you already see listener activity.',
+    first: 'Short vertical video',
+    second: 'Alternate hook for the same audience',
+    callToAction: 'Hear the track and follow for the next release.',
+  },
+  YouTube: {
+    audience: 'Start with listeners watching videos about your genre and similar artists. Focus on the locations where you already see listener activity.',
+    first: 'Main video teaser',
+    second: 'Alternate opening for the same audience',
+    callToAction: 'Listen to the full track and subscribe for the next release.',
+  },
+};
+
+const demoLabels = {
+  breakWind: {
+    name: 'Break Wind Productions',
+    catalogue: 'https://breakwindproductions1.bandcamp.com/',
+    reference: 'https://www.beatport.com/release/make-the-most-of-everything/6760820',
+    fit: 'Bobalino’s “Make the Most of Everything” is a reference point in your catalogue for melodic progressive breakbeat.',
+  },
+  morphosis: {
+    name: 'Morphosis Records',
+    catalogue: 'https://linktr.ee/morphosisrecords',
+    reference: null,
+    fit: 'I thought your catalogue’s focus on progressive house and breaks made this a relevant demo for your team.',
+  },
+} as const;
+
+type CatalogueLabel = {name: string; source: string; labelId?: string; release: string; year: string; url: string};
+
+type ContactLookup = {sites: {url: string; kind: string}[]; checkedAt: string};
+
+function LabelCatalogue({style, selected, onSelect}: {
+  style: string;
+  selected: CatalogueLabel | null;
+  onSelect: (label: CatalogueLabel) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [labels, setLabels] = useState<CatalogueLabel[]>([]);
+  const [contacts, setContacts] = useState<Record<string, ContactLookup | string>>({});
+  const [checking, setChecking] = useState<string | null>(null);
+
+  async function checkContact(id: string) {
+    setChecking(id);
+    try {
+      const response = await fetch('/label-contact?' + new URLSearchParams({id}));
+      if (!response.ok) throw new Error(await response.text());
+      const contact: ContactLookup = await response.json();
+      setContacts(previous => ({...previous, [id]: contact}));
+    } catch (error) {
+      setContacts(previous => ({...previous, [id]: error instanceof Error ? error.message : 'Contact lookup failed.'}));
+    } finally {
+      setChecking(null);
+    }
+  }
+
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function search() {
+    setBusy(true);
+    setStatus('Searching the catalogue…');
+    setLabels([]);
+    try {
+      const response = await fetch('/labels?' + new URLSearchParams({style: (query || style).trim()}));
+      if (!response.ok) throw new Error(await response.text());
+      const matches: CatalogueLabel[] = await response.json();
+      setLabels(matches);
+      setStatus(matches.length ? '' : 'No releases found under this style in the catalogue. Try a related style.');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Catalogue lookup failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div>
+    <h4>Find labels in the catalogue</h4>
+    <label>Catalogue style<input value={query} placeholder={style || 'e.g. Progressive Breaks'} onChange={event => setQuery(event.target.value)} /></label>
+    <button type="button" disabled={busy || !(query || style).trim()} onClick={search}>Search catalogue</button>
+    <p role="status">{status}</p>
+    {labels.length > 0 && <ul>{labels.map(label => <li key={label.name}>
+      <strong>{label.name}</strong> · <a href={label.url} target="_blank" rel="noreferrer">{label.release}{label.year ? ' (' + label.year + ')' : ''}</a>
+      {' · ' + label.source + ' · Demo submissions unverified '}
+      {label.labelId && <button type="button" disabled={checking !== null} onClick={() => checkContact(label.labelId!)}>
+        {checking === label.labelId ? 'Checking…' : 'Find label links'}
+      </button>}
+      {label.labelId && contacts[label.labelId] && <LabelContact outcome={contacts[label.labelId]} />}
+      <button type="button" aria-pressed={selected?.name === label.name && selected?.url === label.url} onClick={() => onSelect(label)}>
+        {selected?.name === label.name && selected?.url === label.url ? 'Selected' : 'Use label'}
+      </button>
+    </li>)}</ul>}
+  </div>;
+}
+
+function LabelContact({outcome}: {outcome: ContactLookup | string}) {
+  if (typeof outcome === 'string') return <p role="status">{outcome}</p>;
+  const checked = new Date(outcome.checkedAt).toLocaleDateString();
+  return <div role="status">
+    {outcome.sites.length ? outcome.sites.map(site => <p key={site.url}>
+      <a href={site.url} target="_blank" rel="noreferrer">{site.kind}</a>
+    </p>) : <p>No label profiles listed in MusicBrainz.</p>}
+    <small>Catalogue links checked {checked}. Demo submissions unverified.</small>
+  </div>;
+}
+
+function CampaignPreview({ artist, filename, channel, clip, style }: {
+  artist: string;
+  filename: string;
+  channel: keyof typeof campaignPlans;
+  clip: Clip | null;
+  style: string;
+}) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const [destination, setDestination] = useState<'Label' | 'Playlist' | 'Ad'>('Label');
+  const [catalogueLabel, setCatalogueLabel] = useState<CatalogueLabel | null>(null);
+  const [labelId, setLabelId] = useState<keyof typeof demoLabels | ''>('');
+  const [edits, setEdits] = useState<Record<string, string | undefined>>({});
+  const label = catalogueLabel ? {
+    name: catalogueLabel.name,
+    catalogue: catalogueLabel.url,
+    reference: null,
+    fit: 'I came across “' + catalogueLabel.release + '” in your catalogue and thought this track might be a fit.',
+  } : labelId ? demoLabels[labelId] : null;
+  const draftKey = destination === 'Label' ? 'Label:' + (catalogueLabel ? catalogueLabel.name + ':' + catalogueLabel.url : labelId) : destination;
+  const [link, setLink] = useState('');
+  const draftField = React.useRef<HTMLTextAreaElement>(null);
+
+  React.useEffect(() => {
+    if (catalogueLabel && destination === 'Label') {
+      draftField.current?.focus();
+    }
+  }, [catalogueLabel, destination]);
+  const plan = campaignPlans[channel];
+  const title = filename.replace(/\.[^.]+$/, '').trim().replace(/^.+?\s+[-–—]\s+/, '') || filename;
+  const track = '“' + title + '” by ' + artist;
+  const genreLead = style ? 'a ' + style + ' track' : 'a new track';
+  const teaser = clip ? ' Start with ' + timestamp(clip.start) + '–' + timestamp(clip.end) + ' for a short preview.' : '';
+  const listeningLink = link.trim() ? '\n\nListen: ' + link.trim() : '';
+  const drafts = {
+    Label: (label ? 'Hi ' + label.name + ' team,\n\n' : 'Hi, ') + 'I’d like to share ' + track + ', ' + genreLead + ' for your consideration.' + (label ? ' ' + label.fit : '') + teaser + listeningLink + '\n\nThanks for listening,\n' + artist,
+    Playlist: 'Hi, I’m sharing ' + track + ', ' + genreLead + ' that may fit your playlist.' + teaser + listeningLink + '\n\nThanks for considering it.',
+    Ad: 'Discover ' + track + (style ? ' · ' + style : '') + '. ' + plan.callToAction + listeningLink,
+  };
+  const draftText = edits[draftKey] ?? drafts[destination];
+
+  async function copyDraft() {
+    try {
+      await navigator.clipboard.writeText(draftText);
+      setCopyStatus('Draft copied.');
+    } catch {
+      setCopyStatus('Select the draft text to copy it manually.');
+    }
+  }
+
+  return (
+    <div>
+      <h4>Promotion copy</h4>
+      <label>Listening link<input type="url" value={link} placeholder="Private stream or release URL" onChange={event => {
+        setLink(event.target.value);
+        setCopyStatus('');
+      }} /></label>
+      <label>Draft for<select value={destination} onChange={event => {
+        setDestination(event.target.value as typeof destination);
+        setCopyStatus('');
+      }}>
+        <option>Label</option><option>Playlist</option><option>Ad</option>
+      </select></label>
+      {destination === 'Label' && <>
+        {location.origin === 'http://127.0.0.1:8765' && <LabelCatalogue style={style} selected={catalogueLabel} onSelect={match => {
+          setCatalogueLabel(match);
+          setCopyStatus('');
+        }} />}
+        <label>Label<select value={catalogueLabel ? 'catalogue' : labelId} onChange={event => {
+          setCatalogueLabel(null);
+          setLabelId(event.target.value as typeof labelId);
+          setCopyStatus('');
+        }}>
+          <option value="">General label pitch</option>
+          {catalogueLabel && <option value="catalogue">{catalogueLabel.name} ({catalogueLabel.source})</option>}
+          {Object.entries(demoLabels).map(([id, entry]) => <option key={id} value={id}>{entry.name}</option>)}
+        </select></label>
+        {label && <p>
+          <a href={label.catalogue} target="_blank" rel="noreferrer">{catalogueLabel ? catalogueLabel.source + ' reference release' : 'Official label profile'}</a>
+          {label.reference && <> · <a href={label.reference} target="_blank" rel="noreferrer">Reference release</a></>}
+        </p>}
+      </>}
+      {catalogueLabel && destination === 'Label' && <p role="status">Pitch for {catalogueLabel.name}</p>}
+      <label>Draft text<textarea ref={draftField} rows={7} style={{width: '100%', boxSizing: 'border-box'}} value={draftText} onChange={event => {
+        const value = event.target.value;
+        setEdits(previous => ({...previous, [draftKey]: value}));
+        setCopyStatus('');
+      }} /></label>
+      <button type="button" onClick={copyDraft}>Copy draft</button>
+      {edits[draftKey] !== undefined && <button type="button" onClick={() => {
+        setEdits(previous => ({...previous, [draftKey]: undefined}));
+        setCopyStatus('');
+      }}>Reset draft</button>}
+      <p role="status">{copyStatus}</p>
+      <small>Local preview only. Nothing launched or saved.</small>
+    </div>
+  );
+}
+
 // Sample log-spaced frequency bins across the full track using Hann-windowed Goertzel estimates.
 async function createSpectrogram(file: File) {
   const context = new AudioContext();
@@ -174,16 +383,19 @@ function timestamp(seconds: number) {
   return Math.floor(seconds / 60) + ':' + (seconds % 60).toFixed(1).padStart(4, '0');
 }
 
-function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialReport, initialClip}: {
+function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialReport, initialClip, active}: {
   file: File;
   onSelection: (clip: Clip | null) => void;
   onAnalysis: (report: AudioReport | null) => void;
   corrections: TrackCorrections | null;
   initialReport: AudioReport | null;
   initialClip: Clip | null;
+  active: boolean;
 }) {
   const [url, setUrl] = useState('');
   const [spectrum, setSpectrum] = useState('');
+  const [discogs, setDiscogs] = useState('');
+  const localModel = location.origin === 'http://127.0.0.1:8765';
   const [tags, setTags] = useState<MusicTags | null>(null);
   const [tagStatus, setTagStatus] = useState('');
   const [showSpectrum, setShowSpectrum] = useState(true);
@@ -191,9 +403,15 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
   const [clip, setClip] = useState<Clip | null>(initialClip);
   const [position, setPosition] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const player = React.useRef<HTMLAudioElement>(null);
   const stopAt = React.useRef<number | null>(null);
+  const clipDrag = React.useRef<{original: Clip; pointerX: number; width: number} | null>(null);
+
+  React.useEffect(() => {
+    if (!active) player.current?.pause();
+  }, [active]);
 
   React.useEffect(() => {
     const objectUrl = URL.createObjectURL(file);
@@ -219,6 +437,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
     setError('');
     setSpectrum('');
     setTags(null);
+    setDiscogs('');
     setTagStatus('');
     setPosition(0);
     stopAt.current = null;
@@ -227,23 +446,34 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
       setReport(result);
       setClip(previous => previous && previous.end <= result.duration ? previous : result.profile.clips[0] ?? null);
       setSpectrum(await createSpectrogram(file).catch(() => ''));
-      if (corrections?.style) {
-        setTagStatus('Using the confirmed style for this track.');
+      if (localModel) {
+        setTagStatus('Rozpoznawanie stylu utworu…');
+        try {
+          const response = await fetch('/analyze', {method: 'POST', body: file, headers: {'Content-Type': 'application/octet-stream'}});
+          const styles = await response.text();
+          if (!response.ok) throw new Error(styles);
+          setDiscogs(styles);
+          setTagStatus('');
+        } catch (error) {
+          setTagStatus(error instanceof Error ? error.message : 'Local analysis unavailable.');
+        }
+      } else if (corrections?.style) {
+        setTagStatus('W kampanii użyjemy potwierdzonego stylu.');
       } else if (result.rmsDb < -60 || result.duration < 1) {
-        setTagStatus('Not enough audible material for suggestions.');
+        setTagStatus('Nagranie jest za ciche lub za krótkie, by zaproponować gatunek.');
       } else {
-        setTagStatus('Analyzing genre and mood. The first run downloads the model.');
+        setTagStatus('Trwa rozpoznawanie gatunku i nastroju. Pierwsze uruchomienie pobiera model.');
         try {
           setTags(await classifyMusic(file));
           setTagStatus('');
         } catch (error) {
           classifier = undefined;
           console.error('Artuper genre analysis failed', error);
-          setTagStatus('Genre analysis failed. Select Analyze track to retry.');
+          setTagStatus('Nie udało się rozpoznać gatunku. Możesz powtórzyć analizę.');
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to decode audio. Try WAV or MP3.');
+      setError(e instanceof Error ? e.message : 'Nie udało się odczytać nagrania. Spróbuj pliku WAV lub MP3.');
     } finally {
       setBusy(false);
     }
@@ -264,8 +494,35 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
     stopAt.current = clip.end;
     void audio.play().catch(() => {
       stopAt.current = null;
-      setError('Could not play the clip. Try the audio controls.');
+      setError('Nie udało się odtworzyć fragmentu. Użyj odtwarzacza.');
     });
+  }
+
+  async function downloadClip() {
+    if (!clip) return;
+    setExporting(true);
+    setError('');
+    try {
+      const context = new AudioContext();
+      let wav: ArrayBuffer;
+      try {
+        const audio = await context.decodeAudioData(await file.arrayBuffer());
+        wav = encodeWavClip(audio, clip.start, clip.end);
+      } finally {
+        await context.close();
+      }
+      const link = document.createElement('a');
+      const downloadUrl = URL.createObjectURL(new Blob([wav], {type: 'audio/wav'}));
+      link.href = downloadUrl;
+      const title = file.name.replace(/\.[^.]+$/, '');
+      link.download = title + ' - teaser ' + clip.start.toFixed(1) + '-' + clip.end.toFixed(1) + 's.wav';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Nie udało się zapisać fragmentu.');
+    } finally {
+      setExporting(false);
+    }
   }
 
   function updatePosition(event: React.SyntheticEvent<HTMLAudioElement>) {
@@ -285,65 +542,97 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
 
   return (
     <div>
-      <button disabled={busy} onClick={run}>{busy ? 'Analyzing audio…' : 'Analyze track'}</button>
+      <button className={report ? undefined : 'workspace-button-primary'} disabled={busy} onClick={run}>
+        {busy ? 'Trwa analiza…' : report ? 'Powtórz analizę' : 'Przeanalizuj utwór'}
+      </button>
       {error && <p role="alert">{error}</p>}
       {report && <div>
-        <h3>Choose a promotional clip</h3>
-        <p>These suggestions highlight energetic sections. Adjust the clip around the musical change you want listeners to hear.</p>
-        {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Show waveform' : 'Show spectrogram'}</button>}
-        {spectrum && showSpectrum && <small>40 Hz at the bottom, 12 kHz at the top. Brighter colors show stronger frequencies. Click the plot to seek.</small>}
-        <svg viewBox="0 0 384 80" width="100%" role="img" aria-label={spectrum && showSpectrum ? 'Spectrogram with clip regions and playback position' : 'Audio waveform with clip regions and playback position'} onClick={event => {
+        <h3>Odsłuchaj proponowane fragmenty</h3>
+        <p>Wybierz próbkę blisko najbardziej charakterystycznego momentu, np. wejścia basu lub dropu. Ustaw granice suwakami albo przeciągnij zaznaczenie.</p>
+        {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Pokaż przebieg fali' : 'Pokaż spektrogram'}</button>}
+        {spectrum && showSpectrum && <small>Jasne obszary pokazują silniejsze częstotliwości. Kliknij wykres, aby przejść do wybranego momentu.</small>}
+        <svg viewBox="0 0 384 80" width="100%" role="img" aria-label={spectrum && showSpectrum ? 'Spektrogram z zaznaczeniem klipu i pozycją odtwarzania' : 'Przebieg fali z zaznaczeniem klipu i pozycją odtwarzania'} onClick={event => {
           const bounds = event.currentTarget.getBoundingClientRect();
           seek(duration * Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)));
         }}>
           {spectrum && showSpectrum && <image href={spectrum} width="384" height="80" preserveAspectRatio="none" />}
           {(!spectrum || !showSpectrum) && report.waveform.map((value, i) => <rect key={i} x={i * 4} y={40 - Math.min(39, value * 39)} width="3" height={Math.max(1, Math.min(78, value * 78))} fill="#c5f56b" />)}
           {report.profile.clips.map(candidate => <rect key={candidate.start} x={x(candidate.start)} y="2" width={x(candidate.end - candidate.start)} height="76" fill="none" stroke="#c5f56b" strokeDasharray="2 3" />)}
-          {clip && <rect x={x(clip.start)} y="2" width={x(clip.end - clip.start)} height="76" fill="#80adff" fillOpacity=".23" stroke="#80adff" strokeWidth="2" />}
-          {clip && [clip.start, clip.end].map((time, index) => <line key={index} x1={x(time)} x2={x(time)} y1="0" y2="80" stroke="#80adff" strokeWidth="3" />)}
-          <line x1={x(position)} x2={x(position)} y1="0" y2="80" stroke="white" strokeWidth="2" />
+          {clip && <rect x={x(clip.start)} y="2" width={x(clip.end - clip.start)} height="76" fill="#80adff" fillOpacity=".23" stroke="#80adff" strokeWidth="2"
+            style={{cursor: 'grab', touchAction: 'none'}}
+            onClick={event => event.stopPropagation()}
+            onPointerDown={event => {
+              if (event.button !== 0) return;
+              const svg = event.currentTarget.ownerSVGElement;
+              const width = svg?.getBoundingClientRect().width ?? 0;
+              if (!width) return;
+              clipDrag.current = {original: clip, pointerX: event.clientX, width};
+              event.currentTarget.setPointerCapture(event.pointerId);
+              player.current?.pause();
+              stopAt.current = null;
+            }}
+            onPointerMove={event => {
+              const drag = clipDrag.current;
+              if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              const length = drag.original.end - drag.original.start;
+              const offset = (event.clientX - drag.pointerX) * duration / drag.width;
+              const start = Math.max(0, Math.min(duration - length, drag.original.start + offset));
+              setClip({...drag.original, start, end: start + length});
+            }}
+            onPointerUp={event => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              clipDrag.current = null;
+              seek(clip.start);
+            }}
+            onLostPointerCapture={() => {clipDrag.current = null;}}
+          />}
+          {clip && [clip.start, clip.end].map((time, index) => <line key={index} x1={x(time)} x2={x(time)} y1="0" y2="80" stroke="#80adff" strokeWidth="3" pointerEvents="none" />)}
+          <line x1={x(position)} x2={x(position)} y1="0" y2="80" stroke="white" strokeWidth="2" pointerEvents="none" />
         </svg>
         <div style={{display: 'flex', justifyContent: 'space-between'}}><small>0:00</small><small>{timestamp(duration / 2)}</small><small>{timestamp(duration)}</small></div>
         <audio ref={player} src={url} controls onTimeUpdate={updatePosition} />
-        {report.profile.clips.map(candidate => <button key={candidate.start} onClick={() => {
+        <div className="workflow-clip-options" aria-label="Proponowane fragmenty">{report.profile.clips.map(candidate => <button key={candidate.start}
+          aria-pressed={candidate.start === clip?.start && candidate.end === clip?.end} onClick={() => {
           setClip(candidate);
           player.current?.pause();
           seek(candidate.start);
-        }}>{timestamp(candidate.start)}–{timestamp(candidate.end)}</button>)}
+        }}>{timestamp(candidate.start)}–{timestamp(candidate.end)}</button>)}</div>
         {clip && <div>
-          <label>Start · {timestamp(clip.start)}<input type="range" min={0} max={clip.end - 0.5} step="any" value={clip.start} onChange={event => {
+          <label>Początek · {timestamp(clip.start)}<input type="range" min={0} max={clip.end - 0.5} step="any" value={clip.start} onChange={event => {
             const time = Number(event.target.value);
             setClip({...clip, start: time});
             player.current?.pause();
             seek(time);
           }} /></label>
-          <label>End · {timestamp(clip.end)}<input type="range" min={clip.start + 0.5} max={duration} step="any" value={clip.end} onChange={event => {
+          <label>Koniec · {timestamp(clip.end)}<input type="range" min={clip.start + 0.5} max={duration} step="any" value={clip.end} onChange={event => {
             setClip({...clip, end: Number(event.target.value)});
             player.current?.pause();
             stopAt.current = null;
           }} /></label>
-          <button onClick={playClip}>Play selected clip</button>
+          <button onClick={playClip}>Odtwórz wybrany klip</button>
+          <button type="button" disabled={exporting} onClick={downloadClip}>{exporting ? 'Przygotowywanie WAV…' : 'Pobierz wybrany klip (WAV)'}</button>
         </div>}
-        <h3>Music profile</h3>
+        <h3>Profil utworu</h3>
         <dl>
-          <dt>Tempo</dt><dd>{corrections?.bpm != null ? corrections.bpm + ' BPM (confirmed)' : tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)'}</dd>
-          {corrections?.style && <><dt>Confirmed style</dt><dd>{corrections.style}</dd></>}
-          <dt>Model suggestion · genre</dt><dd>{tags?.genre ?? '—'}</dd>
-          <dt>Model suggestion · subgenre</dt><dd>{tags?.style ?? '—'}</dd>
-          <dt>Suggested mood</dt><dd>{tags?.mood ?? '—'}</dd>
-          <dt>Similar artists</dt><dd>Reference catalogue unavailable</dd>
+          <dt>Tempo</dt><dd>{corrections?.bpm != null ? corrections.bpm + ' BPM (potwierdzone)' : tempo === null ? 'Niepewne' : tempo + ' BPM (szacunkowe)'}</dd>
+          {corrections?.style && <><dt>Potwierdzony styl</dt><dd>{corrections.style}</dd></>}
+          {localModel ? <><dt>Style według Discogs‑EffNet</dt><dd><pre style={{whiteSpace: 'pre-wrap'}}>{discogs || '—'}</pre></dd></> : <>
+          <dt>Przewidywany gatunek</dt><dd>{tags?.genre ?? '—'}</dd>
+          <dt>Przewidywany podgatunek</dt><dd>{tags?.style ?? '—'}</dd>
+          <dt>Przewidywany nastrój</dt><dd>{tags?.mood ?? '—'}</dd>
+          <dt>Similar artists</dt><dd>Reference catalogue unavailable</dd></>}
         </dl>
         {tagStatus && <p role="status">{tagStatus}</p>}
         <details>
-          <summary>Technical details</summary>
+          <summary>Szczegóły analizy</summary>
           <dl>
-            <dt>Duration</dt><dd>{timestamp(duration)}</dd>
-            <dt>Estimated key</dt><dd>{report.profile.key ?? 'Uncertain'}</dd>
-            <dt>Rhythmic correlation</dt><dd>{Math.round(report.confidence * 100)}%</dd>
-            <dt>RMS level / sample peak</dt><dd>{report.rmsDb.toFixed(1)} / {report.peakDb.toFixed(1)} dBFS</dd>
-            <dt>Level variation</dt><dd>{report.dynamicRange.toFixed(1)} dB</dd>
-            <dt>Approximate spectral balance</dt><dd>{['Low', 'Mid', 'High'].map((name, i) => <div key={name}>{name} · {report.bands[i].toFixed(0)}%</div>)}</dd>
-            <dt>Decoded audio</dt><dd>{report.sampleRate} Hz · {report.channels} channels</dd>
+            <dt>Długość</dt><dd>{timestamp(duration)}</dd>
+            <dt>Szacowana tonacja</dt><dd>{report.profile.key ?? 'Niepewne'}</dd>
+            <dt>Zgodność rytmu</dt><dd>{Math.round(report.confidence * 100)}%</dd>
+            <dt>Poziom średni i szczytowy</dt><dd>{report.rmsDb.toFixed(1)} / {report.peakDb.toFixed(1)} dBFS</dd>
+            <dt>Zmienność poziomu</dt><dd>{report.dynamicRange.toFixed(1)} dB</dd>
+            <dt>Orientacyjny balans pasm</dt><dd>{['Low', 'Mid', 'High'].map((name, i) => <div key={name}>{name} · {report.bands[i].toFixed(0)}%</div>)}</dd>
+            <dt>Plik audio</dt><dd>{report.sampleRate} Hz · {report.channels} channels</dd>
           </dl>
         </details>
       </div>}
@@ -392,7 +681,7 @@ function RememberAudio({track, allowRemember}: {track: File | null; allowRemembe
       if (!active || !file) return;
       setSaved(file);
     }).catch(() => {
-      if (active) setStatus('Saved audio could not be restored.');
+      if (active) setStatus('Nie udało się odczytać zapamiętanego nagrania.');
     }).finally(() => {
       if (active) setBusy(false);
     });
@@ -404,17 +693,17 @@ function RememberAudio({track, allowRemember}: {track: File | null; allowRemembe
     try {
       await savedAudio('readwrite', file);
       setSaved(file);
-      setStatus(file ? 'Saved in this browser for your next visit.' : 'Removed from browser storage.');
+      setStatus(file ? 'Nagranie zapamiętane w tej przeglądarce.' : 'Usunięto zapamiętaną kopię nagrania.');
     } catch {
-      setStatus('Could not update browser storage.');
+      setStatus('Nie udało się zapisać zmiany w przeglądarce.');
     } finally {
       setBusy(false);
     }
   }
 
   return <>
-    {allowRemember && track && track !== saved && <button type="button" disabled={busy} onClick={() => void save(track)}>Remember this audio on this device</button>}
-    {saved && <button type="button" disabled={busy} onClick={() => void save(null)}>Forget saved audio</button>}
+    {allowRemember && track && track !== saved && <button type="button" disabled={busy} onClick={() => void save(track)}>Zapamiętaj ten plik w przeglądarce</button>}
+    {saved && <button type="button" disabled={busy} onClick={() => void save(null)}>Usuń zapamiętaną kopię</button>}
     {status && <small role="status">{status}</small>}
   </>;
 }
@@ -424,68 +713,153 @@ const restoreRememberedAudio = () => savedAudio('readonly');
 function App() {
   const {workspace, projects, dirty, busy, status, updateSettings, setTitle, selectTrack, save, open, startNew} = useReleaseWorkspace(restoreRememberedAudio);
   const {file: track, project, title, settings, revision} = workspace;
-  const {artist, budget, channel, clip: selectedClip, draft, releaseDate, campaign} = settings;
+  const {artist, budget, channel, clip: selectedClip, draft, releaseDate, campaign, direction} = settings;
   const analysis = settings.analysis ?? null;
   const [profile, setProfile] = useState<{revision: number; value: TrackCorrections | null} | null>(null);
   const [videoPlan, setVideoPlan] = useState<{revision: number; value: CreativeSelection} | null>(null);
+  const [requestedStep, setRequestedStep] = useState(() => stepFromHash(location.hash));
+  const [showProfileEditor, setShowProfileEditor] = useState(location.hash === '#confirmed-track-profile');
+  const step = track ? requestedStep : 'project';
+  const path = journeyPath(direction, step);
   const corrections = profile?.revision === revision ? profile.value : null;
   const creative = videoPlan?.revision === revision ? videoPlan.value : null;
   const onProfile = React.useCallback((value: TrackCorrections | null) => setProfile({revision, value}), [revision]);
   const onSelection = React.useCallback((clip: Clip | null) => updateSettings({clip}), [updateSettings]);
   const onAnalysis = React.useCallback((report: AudioReport | null) => updateSettings({analysis: report}), [updateSettings]);
   const campaignBudget = Number(budget);
-  const canDraft = track && artist.trim() && budget !== '' && Number.isFinite(campaignBudget) && campaignBudget >= 0 && campaignBudget <= 100000;
+  const canDraft = Boolean(track && artist.trim() && budget !== '' && Number.isFinite(campaignBudget) && campaignBudget >= 0 && campaignBudget <= 100000);
+  const tempo = corrections?.bpm ?? analysis?.bpm;
+  const clipTime = selectedClip ? timestamp(selectedClip.start) + '–' + timestamp(selectedClip.end) : '';
+
+  React.useEffect(() => {
+    function restoreStep() {
+      const hash = location.hash;
+      if (hash === '#confirmed-track-profile') setShowProfileEditor(true);
+      setRequestedStep(stepFromHash(hash));
+    }
+    window.addEventListener('hashchange', restoreStep);
+    window.addEventListener('popstate', restoreStep);
+    return () => {
+      window.removeEventListener('hashchange', restoreStep);
+      window.removeEventListener('popstate', restoreStep);
+    };
+  }, []);
+
+  function go(destination: JourneyStep) {
+    if (busy || (destination !== 'project' && !track)) return;
+    const hash = hashForStep(destination);
+    if (location.hash !== hash) history.pushState(null, '', hash);
+    setRequestedStep(destination);
+  }
 
   function loadCreative(selection: CreativeSelection) {
     setVideoPlan({revision, value: selection});
-    document.getElementById('video-studio')?.scrollIntoView({block: 'start'});
+    go('video');
   }
 
-  return <main>
-    <header><strong>artuper.</strong><span>Prototype · No live advertising</span></header>
-    <h1>Grow real fans.</h1>
-    <p>Build your next music campaign.</p>
-    <ReleaseProjectsPanel projects={projects} activeId={project?.id ?? null} name={title} setName={setTitle}
-      releaseDate={releaseDate} setReleaseDate={value => updateSettings({releaseDate: value})}
-      hasTrack={track !== null} dirty={dirty} busy={busy} status={status}
-      onSave={() => void save()} onOpen={id => void open(id)} onNew={startNew}/>
-    <section>
-      <h2>01 / Your release</h2>
-      <label>Artist<input value={artist} onChange={event => updateSettings({artist: event.target.value})} placeholder="Artist name"/></label>
-      {project ? <small>Audio is saved in this project. Start a new project for another track.</small>
-        : <label>Audio file<input key={revision} type="file" accept="audio/*,.wav,.mp3,.flac" disabled={busy}
-          onChange={event => selectTrack(event.target.files?.[0] ?? null)}/></label>}
-      <p>{track ? track.name + ' · ' + (track.size / 1048576).toFixed(1) + ' MB · selected locally' : 'No track selected'}</p>
-      <small>Files are processed locally and are not uploaded.</small>
-      <RememberAudio track={track} allowRemember={!project}/>
+  function showEditor() {
+    setShowProfileEditor(true);
+    go('track');
+  }
+
+  const trackSummary = (clipTime || tempo || corrections?.style) && <dl className="workflow-summary">
+    {corrections?.style && <div className="workflow-stat"><dt>Styl</dt><dd>{corrections.style}</dd></div>}
+    {tempo && <div className="workflow-stat"><dt>Tempo</dt><dd>{tempo} BPM</dd></div>}
+    {clipTime && <div className="workflow-stat"><dt>Fragment</dt><dd>{clipTime}</dd></div>}
+  </dl>;
+
+  return <ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
+    busy={busy} title={title} completed={{project: project !== null, track: selectedClip !== null, direction: Boolean(direction), campaign: draft && canDraft}}
+    onStep={go} saveAction={track && step !== 'project' && <>
+      <button type="button" className="workspace-button-secondary" disabled={!dirty || busy} onClick={() => void save()}>{dirty ? 'Zapisz wydanie' : 'Wydanie zapisane'}</button>
+      {status && <small role="status">{status}</small>}
+    </>}>
+    <div className="workflow-page" hidden={step !== 'project'}>
+      <section aria-label="Plik i artysta">
+        <h2>Plik i artysta</h2>
+        <label>Artysta<input value={artist} onChange={event => updateSettings({artist: event.target.value})} placeholder="Nazwa artysty"/></label>
+        {project ? <p>Plik jest już w projekcie. Dla innego utworu rozpocznij nowy projekt.</p>
+          : <label>Utwór (WAV lub MP3)<input key={revision} type="file" accept="audio/*,.wav,.mp3,.flac" disabled={busy}
+            onChange={event => {
+              setRequestedStep('project');
+              if (location.hash !== hashForStep('project')) history.replaceState(null, '', hashForStep('project'));
+              selectTrack(event.target.files?.[0] ?? null);
+            }}/></label>}
+        {track && <p><strong>{track.name}</strong> · {(track.size / 1048576).toFixed(1)} MB</p>}
+        <small>Plik jest przetwarzany na tym urządzeniu.</small>
+        <details><summary>Kopia nagrania w przeglądarce</summary>
+          <p>Zapisz całe wydanie w panelu poniżej, aby zachować nagranie wraz z ustawieniami.</p>
+          <RememberAudio track={track} allowRemember={!project}/>
+        </details>
+      </section>
+      <ReleaseProjectsPanel projects={projects} activeId={project?.id ?? null} name={title} setName={setTitle}
+        releaseDate={releaseDate} setReleaseDate={value => updateSettings({releaseDate: value})}
+        hasTrack={track !== null} dirty={dirty} busy={busy} status={status}
+        onSave={() => void save()} onOpen={id => void open(id)} onNew={startNew}/>
+    </div>
+
+    <div className="workflow-page" hidden={step !== 'track'}>
       {track && <>
         <AudioAnalysis key={'analysis-' + revision} file={track} onSelection={onSelection} onAnalysis={onAnalysis}
-          initialReport={analysis} initialClip={selectedClip} corrections={corrections} />
-        <TrackProfileEditor key={'profile-' + revision} file={track} onChange={onProfile}/>
+          initialReport={analysis} initialClip={selectedClip} corrections={corrections} active={step === 'track'}/>
+        <details open={showProfileEditor} onToggle={event => setShowProfileEditor(event.currentTarget.open)}>
+          <summary>Sprawdź lub popraw gatunek i BPM</summary>
+          <TrackProfileEditor key={'profile-' + revision} file={track} onChange={onProfile}/>
+        </details>
       </>}
-    </section>
-    <section>
-      <h2>02 / Campaign draft</h2>
-      <label>Channel<select value={channel} onChange={event => updateSettings({channel: event.target.value as typeof channel})}>
-        <option>Meta</option><option>YouTube</option>
-      </select></label>
-      <label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={event => updateSettings({budget: event.target.value})}/></label>
-      <button disabled={!canDraft} onClick={() => updateSettings({draft: true})}>Build campaign plan</button>
-      {draft && canDraft && track && <>
-        <CampaignPlan key={'campaign-' + revision} artist={artist.trim()} filename={track.name} channel={channel} budget={campaignBudget} clip={selectedClip}
-          style={corrections?.style} bpm={corrections?.bpm ?? analysis?.bpm} bpmConfirmed={corrections?.bpm != null}
-          settings={campaign} onSettingsChange={next => updateSettings({campaign: next})} onSelectCreative={loadCreative}/>
+    </div>
+
+    <div className="workflow-page" hidden={step !== 'direction'}>
+      {trackSummary}
+      <PromotionDirection value={direction} onChange={value => updateSettings({direction: value})}/>
+    </div>
+
+    <div className="workflow-page" hidden={step !== 'outreach'}>
+      {track && <>
+        {!corrections?.style && <p>Żeby zobaczyć trafniejsze propozycje, <button type="button" onClick={showEditor}>potwierdź gatunek utworu</button>.</p>}
+        <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style} clip={selectedClip}/>
       </>}
-    </section>
-    {track && <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist}
-      style={corrections?.style} clip={selectedClip}/>}
-    {track && <VideoStudio key={'video-' + revision} file={track} artist={artist} selected={selectedClip}
-      analysis={analysis} confirmedBpm={corrections?.bpm} creative={creative}/>}
-    <section>
-      <h2>03 / Fan acquisition</h2>
-      <p>No campaign data yet.</p>
-      <small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small>
-    </section>
-  </main>;
+    </div>
+
+    <div className="workflow-page" hidden={step !== 'campaign'}>
+      <section aria-label="Ustawienia reklamy">
+        <h2>Gdzie chcesz pokazać reklamę?</h2>
+        <label>Kanał<select value={channel} onChange={event => updateSettings({channel: event.target.value as typeof channel})}>
+          <option value="Meta">Instagram Reels / Stories (Meta)</option><option value="YouTube">YouTube Shorts</option>
+        </select></label>
+        <label>Łączny budżet (PLN)<input type="number" min="0" max="100000" value={budget} onChange={event => updateSettings({budget: event.target.value})}/></label>
+        <small>Możesz zacząć od 0 PLN, żeby przygotować same materiały.</small>
+        {track && !artist.trim() && <p>Najpierw <button type="button" onClick={() => go('project')}>uzupełnij nazwę artysty w projekcie</button>.</p>}
+        {!(draft && canDraft) && <div><button type="button" className="workspace-button-primary" disabled={!canDraft} onClick={() => updateSettings({draft: true})}>Przygotuj plan kampanii</button></div>}
+        {draft && canDraft && track && <>
+          <CampaignPlan key={'campaign-' + revision} artist={artist.trim()} filename={track.name} channel={channel} budget={campaignBudget} clip={selectedClip}
+            style={corrections?.style} bpm={tempo} bpmConfirmed={corrections?.bpm != null}
+            settings={campaign} onSettingsChange={next => updateSettings({campaign: next})} onSelectCreative={loadCreative}/>
+          {location.origin === 'http://127.0.0.1:8765' && <details><summary>Robocze szkice zgłoszeń i reklam</summary>
+            <CampaignPreview key={'pitch-' + revision} artist={artist.trim()} filename={track.name} channel={channel} clip={selectedClip} style={corrections?.style ?? ''}/>
+          </details>}
+        </>}
+      </section>
+    </div>
+
+    <div className="workflow-page" hidden={step !== 'video'}>
+      {track && <VideoStudio key={'video-' + revision} file={track} artist={artist} selected={selectedClip}
+        analysis={analysis} confirmedBpm={corrections?.bpm} creative={creative} active={step === 'video'}/>}
+    </div>
+
+    <div className="workflow-page" hidden={step !== 'review'}>
+      {trackSummary}
+      <dl className="workflow-review-rows">
+        <div><dt>Wydanie</dt><dd>{title || track?.name || 'Bez tytułu'}</dd></div>
+        <div><dt>Data premiery</dt><dd>{releaseDate ? <time dateTime={releaseDate}>{new Intl.DateTimeFormat('pl-PL', {dateStyle: 'medium', timeZone: 'UTC'}).format(new Date(releaseDate + 'T12:00:00Z'))}</time> : 'Do ustalenia'}</dd></div>
+        <div><dt>Projekt</dt><dd>{dirty ? 'Zmiany do zapisania' : project ? 'Zapisany w przeglądarce' : 'Jeszcze niezapisany'}</dd></div>
+        {path.includes('campaign') && <div><dt>Plan kampanii</dt><dd>{draft && canDraft ? 'Szkic gotowy' : 'Do przygotowania'}</dd></div>}
+      </dl>
+      <div className="workspace-inline-actions">
+        {path.includes('outreach') && <button type="button" onClick={() => go('outreach')}>Wróć do listy zgłoszeń</button>}
+        {path.includes('video') && <button type="button" onClick={() => go('video')}>Otwórz studio wideo</button>}
+      </div>
+    </div>
+  </ReleaseJourney>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

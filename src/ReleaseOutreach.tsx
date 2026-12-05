@@ -5,6 +5,15 @@ const stages = ['To check', 'Ready', 'Submitted', 'Replied', 'Passed'] as const;
 type Stage = typeof stages[number];
 type Kind = 'Label' | 'Playlist';
 
+const stageLabel: Record<Stage, string> = {
+  'To check': 'Do sprawdzenia',
+  Ready: 'Gotowe do wysłania',
+  Submitted: 'Wysłane',
+  Replied: 'Odpowiedź',
+  Passed: 'Odpuszczone',
+};
+const kindLabel: Record<Kind, string> = {Label: 'Wytwórnia', Playlist: 'Playlista'};
+
 type Target = {
   id: string;
   name: string;
@@ -27,7 +36,7 @@ const spotify: Source = {
   kind: 'Playlist',
   url: 'https://artists.spotify.com/',
   evidence: 'https://support.spotify.com/us/artists/article/pitching-music-and-videos-to-playlist-editors/',
-  guidance: 'After your distributor delivers the release, open Music → Upcoming and select an unreleased track. Submit at least seven days before release for your followers’ Release Radar.',
+  guidance: 'Gdy dystrybutor dostarczy wydanie, otwórz Music → Upcoming i wybierz nieopublikowany utwór. Wyślij zgłoszenie co najmniej 7 dni przed premierą, by utwór mógł trafić do Release Radar Twoich obserwujących.',
 };
 
 const progressiveBreaksLabels: Source[] = [
@@ -36,16 +45,20 @@ const progressiveBreaksLabels: Source[] = [
     kind: 'Label',
     url: 'https://www.morphosisrecords.com/',
     evidence: 'https://morphosis.bandcamp.com/album/dreams',
-    guidance: 'The label asks for melodic Progressive Breaks and unreleased tracks. Its demos section lists a private SoundCloud link or a 320 kbps MP3 uploader, plus a short bio and contact details.',
+    guidance: 'Szukają niewydanych utworów w stylu melodic Progressive Breaks. W sekcji Demos przyjmują prywatny link SoundCloud albo plik MP3 320 kb/s przez formularz. Dołącz krótkie bio i dane kontaktowe.',
   },
   {
     name: 'Pro B Tech Music',
     kind: 'Label',
     url: 'https://probtechmusic.com/ar-and-demos/',
     evidence: 'https://inflyteapp.com/r/ihl196',
-    guidance: 'The label lists Progressive Breaks among its styles. Send a private streaming link and a short note explaining the fit. Follow the form’s current instructions.',
+    guidance: 'Progressive Breaks jest wśród stylów wytwórni. Przygotuj prywatny link do odsłuchu i krótko opisz, dlaczego utwór pasuje do katalogu. Zajrzyj do aktualnych instrukcji formularza.',
   },
 ];
+
+function displayName(name: string) {
+  return name === spotify.name ? 'Spotify · playlisty redakcyjne' : name;
+}
 
 function webUrl(value: string) {
   try {
@@ -115,7 +128,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
     function sync(event: StorageEvent) {
       if (!active || !storageKey || (event.key !== null && !event.key.startsWith(storageKey))) return;
       try { setTargets(readTargets(storageKey)); }
-      catch { setStatus('Could not reload the saved targets.'); }
+      catch { setStatus('Nie udało się odczytać zapisanej listy.'); }
     }
     async function restore() {
       try {
@@ -126,7 +139,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
         setTargets(readTargets(storageKey));
         setPrefix(storageKey);
       } catch {
-        if (active) setStatus('Browser storage is unavailable. Targets can be kept for this session.');
+        if (active) setStatus('Pamięć przeglądarki jest niedostępna. Lista będzie dostępna do zamknięcia tej karty.');
       } finally {
         if (active) setReady(true);
       }
@@ -144,20 +157,20 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
     try {
       if (!prefix) throw new Error('Browser storage unavailable');
       localStorage.setItem(prefix + target.id, JSON.stringify(target));
-      setStatus('Saved on this device.');
+      setStatus('Zapisano w tej przeglądarce.');
     } catch {
-      setStatus('Kept for this session. Could not save to browser storage.');
+      setStatus('Zmiana jest widoczna w tej karcie. Przeglądarka jej nie zapisała.');
     }
   }
 
   function addTarget(draft: Pick<Target, 'name' | 'url' | 'kind' | 'notes'>) {
     const validUrl = webUrl(draft.url);
     if (!draft.name.trim() || !validUrl || !ready) {
-      setStatus('Enter a name and a valid web link.');
+      setStatus('Wpisz nazwę i poprawny link.');
       return false;
     }
     if (targets.some(item => item.kind === draft.kind && item.name.toLowerCase() === draft.name.trim().toLowerCase() && item.url === validUrl)) {
-      setStatus('This target is already on your shortlist.');
+      setStatus('Ten odbiorca jest już na Twojej liście.');
       return false;
     }
     writeTarget({...draft, name: draft.name.trim(), url: validUrl, stage: 'To check', id: crypto.randomUUID()});
@@ -171,9 +184,9 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
       setRemoved(target);
       if (pitch?.id === target.id) setPitch(null);
       if (editing?.id === target.id) setEditing(null);
-      setStatus('Target removed from your shortlist.');
+      setStatus('Usunięto odbiorcę z listy.');
     } catch {
-      setStatus('Could not remove the saved target.');
+      setStatus('Nie udało się usunąć odbiorcy.');
     }
   }
 
@@ -181,30 +194,38 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
     if (!pitch) return;
     try {
       await navigator.clipboard.writeText(pitch.text);
-      setStatus('Pitch copied.');
+      setStatus('Skopiowano szkic zgłoszenia.');
     } catch {
-      setStatus('Clipboard unavailable. Select and copy the pitch text.');
+      setStatus('Nie udało się skopiować automatycznie. Możesz zaznaczyć tekst szkicu i skopiować go ręcznie.');
     }
   }
 
-  return <section aria-labelledby="outreach">
-    <h2 id="outreach">Labels &amp; Playlists</h2>
+  return <section className="release-outreach" aria-labelledby="outreach">
+    <h2 id="outreach">Wytwórnie i playlisty</h2>
     <p>{title}{styleTerm ? ' · ' + styleTerm : ''}</p>
-    <h3>Find a target</h3>
-    <p><a href={catalogue} target="_blank" rel="noreferrer">Browse {styleTerm || 'release'} credits on Discogs</a> to find labels behind similar records. Look up their demo instructions before submitting.</p>
-    <small>Submission links checked 5 Dec 2026.</small>
-    {sources.map(source => <article key={source.name}>
-      <h4>{source.name}</h4>
-      <p>{source.guidance}</p>
-      <p><a href={source.url} target="_blank" rel="noreferrer">{source.kind === 'Label' ? 'Official demo instructions' : 'Open Spotify for Artists'}</a> · <a href={source.evidence} target="_blank" rel="noreferrer">{source.kind === 'Label' ? 'Catalogue or label profile' : 'Spotify pitch guide'}</a></p>
-      <button type="button" disabled={!ready || targets.some(target => target.name === source.name && target.url === source.url)} onClick={() =>
-        addTarget({name: source.name, kind: source.kind, url: source.url, notes: source.guidance})}>
-        {targets.some(target => target.name === source.name && target.url === source.url) ? 'On your shortlist' : 'Add ' + source.name}
-      </button>
-    </article>)}
-    <p><a href="https://play.soundplate.com/" target="_blank" rel="noreferrer">Browse independent playlist submissions on Soundplate</a>. <a href="https://soundplate.com/unlock-codes-on-soundplate/" target="_blank" rel="noreferrer">Check its submission and follow rules</a> before connecting a Spotify account.</p>
+    <h3>Sprawdzone źródła zgłoszeń</h3>
+    <p>Dodaj wybranego odbiorcę do listy, a potem przygotuj szkic zgłoszenia. Zgłoszenie wysyłasz przez oficjalny formularz.</p>
+    <small>Linki sprawdzone 5 grudnia 2026.</small>
+    <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBlock: 12}}>
+      {sources.map(source => {
+        const included = targets.some(target => target.name === source.name && target.url === source.url);
+        const addLabel = included ? 'Na Twojej liście' : 'Dodaj do listy';
+        return <article key={source.name} style={{padding: 14, border: '1px solid #ffffff20', borderRadius: 16, minWidth: 0}}>
+          <h4 style={{margin: 0}}>{displayName(source.name)}</h4>
+          <p>{source.guidance}</p>
+          <p><a href={source.url} target="_blank" rel="noreferrer">{source.kind === 'Label' ? 'Oficjalne instrukcje wysłania demo' : 'Otwórz Spotify for Artists'}</a> · <a href={source.evidence} target="_blank" rel="noreferrer">{source.kind === 'Label' ? 'Katalog lub profil wytwórni' : 'Instrukcja Spotify'}</a></p>
+          <button type="button" aria-label={addLabel + ': ' + displayName(source.name)} disabled={!ready || included} onClick={() =>
+            addTarget({name: source.name, kind: source.kind, url: source.url, notes: source.guidance})}>{addLabel}</button>
+        </article>;
+      })}
+    </div>
     <details>
-      <summary>Add another target</summary>
+      <summary>Gdzie szukać innych odbiorców?</summary>
+      <p><a href={catalogue} target="_blank" rel="noreferrer">Przejrzyj wydania{styleTerm ? ' w stylu ' + styleTerm : ''} na Discogs</a> i sprawdź, które wytwórnie publikują podobną muzykę. Instrukcji zgłoszeń szukaj na stronie danej wytwórni.</p>
+      <p><a href="https://play.soundplate.com/" target="_blank" rel="noreferrer">Przejrzyj zgłoszenia na niezależne playlisty w Soundplate</a>. Przed połączeniem konta Spotify <a href="https://soundplate.com/unlock-codes-on-soundplate/" target="_blank" rel="noreferrer">sprawdź zasady zgłoszeń i obserwowania</a>.</p>
+    </details>
+    <details>
+      <summary>Dodaj własnego odbiorcę</summary>
       <form onSubmit={event => {
         event.preventDefault();
         if (addTarget({name, url, kind, notes: ''})) {
@@ -212,52 +233,54 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
           setUrl('');
         }
       }}>
-        <label>Target type<select value={kind} onChange={event => setKind(event.target.value as Kind)}><option>Label</option><option>Playlist</option></select></label>
-        <label>Target name<input value={name} onChange={event => setName(event.target.value)} required maxLength={120}/></label>
-        <label>Submission or contact link<input type="url" value={url} onChange={event => setUrl(event.target.value)} required maxLength={2000}/></label>
-        <button disabled={!ready}>Add target</button>
+        <label>Typ odbiorcy<select value={kind} onChange={event => setKind(event.target.value as Kind)}>
+          <option value="Label">{kindLabel.Label}</option><option value="Playlist">{kindLabel.Playlist}</option>
+        </select></label>
+        <label>Nazwa<input value={name} onChange={event => setName(event.target.value)} required maxLength={120}/></label>
+        <label>Link do zgłoszeń lub kontaktu<input type="url" value={url} onChange={event => setUrl(event.target.value)} required maxLength={2000}/></label>
+        <button disabled={!ready}>Dodaj odbiorcę</button>
       </form>
     </details>
-    <h3>Your shortlist</h3>
-    {!ready ? <p>Loading saved targets…</p> : targets.length === 0 && <p>Add a target above to start tracking submissions.</p>}
+    <h3>Twoja lista zgłoszeń</h3>
+    {!ready ? <p>Odczytuję zapisaną listę…</p> : targets.length === 0 && <p>Dodaj odbiorcę, aby przygotować pierwsze zgłoszenie.</p>}
     {targets.length > 0 && <>
-      <label>Listening link for pitch drafts<input type="url" value={listening} onChange={event => setListening(event.target.value)} placeholder="Private stream or release link" /></label>
+      <label>Link do odsłuchu<input type="url" value={listening} onChange={event => setListening(event.target.value)} placeholder="Prywatny odsłuch lub link do wydania" /></label>
       {targets.map(target => <article key={target.id} className="outreach-target">
-        <h4>{target.name}</h4>
-        <p>{target.kind} · <a href={target.url} target="_blank" rel="noreferrer">Open contact route</a></p>
-        <label>Stage for {target.name}<select value={target.stage} onChange={event => writeTarget({...target, stage: event.target.value as Stage})}>
-          {stages.map(stage => <option key={stage}>{stage}</option>)}
+        <h4>{displayName(target.name)}</h4>
+        <p>{kindLabel[target.kind]} · <a href={target.url} target="_blank" rel="noreferrer">Otwórz link do zgłoszeń</a></p>
+        <label>Status · {displayName(target.name)}<select value={target.stage} onChange={event => writeTarget({...target, stage: event.target.value as Stage})}>
+          {stages.map(stage => <option key={stage} value={stage}>{stageLabel[stage]}</option>)}
         </select></label>
         {target.notes && <p>{target.notes}</p>}
-        <button type="button" onClick={() => {
+        <button type="button" aria-label={'Przygotuj szkic zgłoszenia dla ' + displayName(target.name)} onClick={() => {
           const stream = webUrl(listening);
-          if (listening.trim() && !stream) { setStatus('Enter a valid listening link or leave it blank.'); return; }
+          if (listening.trim() && !stream) { setStatus('Wpisz poprawny link do odsłuchu albo zostaw to pole puste.'); return; }
           setPitch({id: target.id, text: makePitch(target, title, artist.trim(), styleTerm, stream, clip)});
           setStatus('');
-        }}>Draft pitch for {target.name}</button>
+        }}>Przygotuj szkic zgłoszenia</button>
         {pitch?.id === target.id && <>
-          <label>Pitch draft<textarea rows={5} value={pitch.text} onChange={event => setPitch({id: target.id, text: event.target.value})}/></label>
-          <button type="button" onClick={() => void copyDraft()}>Copy pitch</button>
+          <label>Szkic zgłoszenia (EN)<textarea rows={5} value={pitch.text} onChange={event => setPitch({id: target.id, text: event.target.value})}/></label>
+          <button type="button" onClick={() => void copyDraft()}>Skopiuj szkic</button>
         </>}
-        <button type="button" onClick={() => setEditing({...target})}>Edit {target.name}</button>
+        <button type="button" aria-label={'Edytuj dane odbiorcy: ' + displayName(target.name)} onClick={() => setEditing({...target})}>Edytuj dane odbiorcy</button>
         {editing?.id === target.id && <form onSubmit={event => {
           event.preventDefault();
           const validUrl = webUrl(editing.url);
-          if (!validUrl) { setStatus('Enter a valid web link.'); return; }
+          if (!validUrl) { setStatus('Wpisz poprawny link.'); return; }
           writeTarget({...editing, name: editing.name.trim(), url: validUrl, stage: target.stage});
           setEditing(null);
         }}>
-          <label>Edit target name<input required value={editing.name} maxLength={120} onChange={event => setEditing({...editing, name: event.target.value})}/></label>
-          <label>Edit submission link<input type="url" required value={editing.url} maxLength={2000} onChange={event => setEditing({...editing, url: event.target.value})}/></label>
-          <label>Notes<textarea value={editing.notes} maxLength={2000} rows={3} onChange={event => setEditing({...editing, notes: event.target.value})}/></label>
-          <button disabled={!editing.name.trim()}>Save edits</button>
-          <button type="button" onClick={() => setEditing(null)}>Cancel edit</button>
-          <button type="button" onClick={() => removeTarget(target)}>Remove target from shortlist</button>
+          <label>Nazwa odbiorcy<input required value={editing.name} maxLength={120} onChange={event => setEditing({...editing, name: event.target.value})}/></label>
+          <label>Link do zgłoszeń<input type="url" required value={editing.url} maxLength={2000} onChange={event => setEditing({...editing, url: event.target.value})}/></label>
+          <label>Notatki<textarea value={editing.notes} maxLength={2000} rows={3} onChange={event => setEditing({...editing, notes: event.target.value})}/></label>
+          <button disabled={!editing.name.trim()}>Zapisz zmiany</button>
+          <button type="button" onClick={() => setEditing(null)}>Anuluj</button>
+          <button type="button" onClick={() => removeTarget(target)}>Usuń z listy</button>
         </form>}
       </article>)}
     </>}
     {status && <p role="status">{status}</p>}
-    {removed && <button type="button" onClick={() => { writeTarget(removed); setRemoved(null); }}>Restore removed target</button>}
-    <small>Shortlists and statuses are stored in this browser.</small>
+    {removed && <button type="button" onClick={() => { writeTarget(removed); setRemoved(null); }}>Przywróć usuniętego odbiorcę</button>}
+    <small>Lista i statusy zostają w tej przeglądarce.</small>
   </section>;
 }

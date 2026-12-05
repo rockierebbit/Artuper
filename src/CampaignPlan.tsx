@@ -18,15 +18,15 @@ type CampaignProps = {
   onSettingsChange?: (settings: ReleaseProjectSettings['campaign']) => void;
 };
 
-const money = new Intl.NumberFormat('en-PL', {style: 'currency', currency: 'PLN'});
+const money = new Intl.NumberFormat('pl-PL', {style: 'currency', currency: 'PLN'});
 const channels = {
-  Meta: {placement: 'Instagram Reels / Stories', audience: 'people who engage with releases and DJ content'},
-  YouTube: {placement: 'YouTube Shorts', audience: 'viewers of artist uploads, DJ sets and mixes'},
+  Meta: {placement: 'Instagram Reels / Stories', audience: 'osoby reagujące na nowe wydania i materiały DJ-skie'},
+  YouTube: {placement: 'YouTube Shorts', audience: 'widzowie słuchający miksów, setów i utworów na kanałach artystów'},
 } satisfies Record<Channel, {placement: string; audience: string}>;
 const goals = {
-  listen: {name: 'Drive listens', button: 'Listen to the track', metric: 'cost per release-page visit'},
-  follow: {name: 'Grow followers', button: 'Follow for the next release', metric: 'attributed follows or, if unavailable, profile visits'},
-  presave: {name: 'Drive pre-saves', button: 'Pre-save the track', metric: 'cost per confirmed pre-save or, if unavailable, pre-save page visits'},
+  listen: {name: 'Więcej odsłuchów', button: 'Listen to the track', metric: 'koszt wejścia na stronę wydania'},
+  follow: {name: 'Więcej obserwujących', button: 'Follow for the next release', metric: 'liczbę obserwacji z reklamy lub wejść na profil'},
+  presave: {name: 'Więcej zapisów przed premierą', button: 'Pre-save the track', metric: 'koszt zapisu przed premierą lub liczbę wejść na stronę zapisu'},
 } as const;
 type Goal = keyof typeof goals;
 
@@ -50,7 +50,7 @@ export default function CampaignPlan({artist, filename, channel, budget, clip, s
   const cleanFilename = filename.replace(/\.[^.]+$/, '').trim();
   const title = cleanFilename.replace(/^.+?\s+[-–—]\s+/, '') || filename;
   const verifiedStyle = style?.trim();
-  const tempo = bpm ? bpm + ' BPM (' + (bpmConfirmed ? 'confirmed' : 'estimated') + ')' : '';
+  const tempo = bpm ? bpm + ' BPM (' + (bpmConfirmed ? 'potwierdzone' : 'szacunkowe') + ')' : '';
   const position = [verifiedStyle, tempo].filter(Boolean).join(' · ');
   const range = clip && Number.isFinite(clip.start) && Number.isFinite(clip.end) && clip.end > clip.start ? clip : null;
   const duration = range ? range.end - range.start : 15;
@@ -59,79 +59,79 @@ export default function CampaignPlan({artist, filename, channel, budget, clip, s
   const totalCents = Math.round(budget * 100);
   const firstCents = Math.ceil(totalCents / 2);
   const testBudget = [firstCents, totalCents - firstCents].map(cents => money.format(cents / 100));
-  const audience = (market.trim() || 'Start in one market with listener activity') + ' · ' + platform.audience +
-    (verifiedStyle ? ' related to ' + verifiedStyle : ' related to your release');
-  const trackRange = range ? trackTime(range.start) + '–' + trackTime(range.end) : 'Select a promotional clip in Your release';
+  const audience = (market.trim() || 'Zacznij od jednego rynku, na którym masz słuchaczy') + ' · ' + platform.audience +
+    (verifiedStyle ? ' w stylu ' + verifiedStyle : '');
+  const trackRange = range ? trackTime(range.start) + '–' + trackTime(range.end) : 'Wybierz fragment w kroku analizy dźwięku';
   const creatives = [
-    {variant: 'A' as const, name: 'A · Music first', hook: 'Sound on', opener: 'Open on a tight moving shot. Put “Sound on” on screen from frame one.'},
-    {variant: 'B' as const, name: 'B · Artist first', hook: 'New from ' + artist, opener: 'Open on an artist close-up or cover detail with “New from ' + artist + '” on screen.'},
+    {variant: 'A' as const, name: 'A · Najpierw muzyka', hook: 'Sound on', opener: 'Zacznij od ciasnego ujęcia w ruchu. Od pierwszej klatki pokaż napis „Sound on”.'},
+    {variant: 'B' as const, name: 'B · Najpierw artysta', hook: 'New from ' + artist, opener: 'Zacznij od zbliżenia artysty lub detalu okładki z napisem „New from ' + artist + '”.'},
   ].map((creative, index) => ({
     ...creative,
     budget: testBudget[index],
     scenes: [
       {time: '0–' + editorTime(hookEnd), action: creative.opener},
-      {time: editorTime(hookEnd) + '–' + editorTime(ctaStart), action: 'Switch to an audio-reactive shot on the first strong accent. Show “' + title + '” and the artist name.'},
-      {time: editorTime(ctaStart) + '–' + editorTime(duration), action: 'Hold the artwork and show “' + objective.button + '”.'},
+      {time: editorTime(hookEnd) + '–' + editorTime(ctaStart), action: 'Na pierwszym mocnym akcencie przejdź do ujęcia reagującego na muzykę. Pokaż tytuł „' + title + '” i nazwę artysty.'},
+      {time: editorTime(ctaStart) + '–' + editorTime(duration), action: 'Zatrzymaj okładkę na ekranie i dodaj napis „' + objective.button + '”.'},
     ],
     caption: creative.hook + ' — “' + title + '” by ' + artist + '. ' + objective.button + '.' +
       (destination.trim() ? '\n' + destination.trim() : ''),
   }));
-  const measurement = 'Compare ' + objective.metric + '. Use the same audience, clip, dates and destination for both versions.';
+  const measurement = 'Porównaj ' + objective.metric + '. Ustaw tę samą grupę odbiorców, fragment, daty i link dla obu wersji.';
 
   async function copyBrief() {
     const brief = [
       title + ' · ' + artist,
-      'Channel: ' + channel + ' · ' + platform.placement,
-      'Goal: ' + objective.name,
-      ...(position ? ['Track profile: ' + position] : []),
-      'Source audio: ' + trackRange,
-      'Audience: ' + audience,
-      'Budget: ' + money.format(budget),
-      'Measurement: ' + measurement,
+      'Kanał: ' + channel + ' · ' + platform.placement,
+      'Cel: ' + objective.name,
+      ...(position ? ['Profil utworu: ' + position] : []),
+      'Fragment: ' + trackRange,
+      'Odbiorcy: ' + audience,
+      'Budżet: ' + money.format(budget),
+      'Pomiar: ' + measurement,
       ...creatives.flatMap(creative => [
         '',
         creative.name + ' · ' + creative.budget,
         ...creative.scenes.map(scene => scene.time + ' — ' + scene.action),
-        creative.caption,
+        'Podpis reklamy (EN): ' + creative.caption,
       ]),
     ].join('\n');
     try {
       await navigator.clipboard.writeText(brief);
-      setCopyStatus('Campaign brief copied.');
+      setCopyStatus('Plan kampanii skopiowany.');
     } catch {
-      setCopyStatus('Clipboard unavailable. You can select and copy the plan.');
+      setCopyStatus('Nie udało się skopiować automatycznie. Możesz zaznaczyć tekst planu i skopiować go ręcznie.');
     }
   }
 
-  return <div>
+  return <div className="campaign-plan">
     <h3>{title} · {artist}</h3>
-    <p>{channel} · {platform.placement} · Vertical 9:16{position ? ' · ' + position : ''}</p>
+    <p>{channel} · {platform.placement} · Pionowo 9:16{position ? ' · ' + position : ''}</p>
     <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 12}}>
-      <label>Campaign goal<select value={goal} onChange={event => {
+      <label>Cel kampanii<select value={goal} onChange={event => {
         updateSettings({...settings, goal: event.target.value as Goal});
         setCopyStatus('');
       }}>
         {Object.entries(goals).map(([id, entry]) => <option key={id} value={id}>{entry.name}</option>)}
       </select></label>
-      <label>Market<input value={market} placeholder="e.g. Poland" onChange={event => {
+      <label>Rynek<input value={market} placeholder="np. Polska" onChange={event => {
         updateSettings({...settings, market: event.target.value});
         setCopyStatus('');
       }}/></label>
-      <label>Destination link<input type="url" value={destination} placeholder="Release, profile or pre-save link" onChange={event => {
+      <label>Link docelowy<input type="url" value={destination} placeholder="Link do wydania, profilu lub zapisu" onChange={event => {
         updateSettings({...settings, destination: event.target.value});
         setCopyStatus('');
       }}/></label>
     </div>
     <dl>
-      <dt>Track excerpt</dt>
-      <dd>{trackRange}{range ? ' · ' + editorTime(duration) : ' · timing below uses a 15 s example'}</dd>
-      <dt>Audience to test</dt>
+      <dt>Fragment utworu</dt>
+      <dd>{trackRange}{range ? ' · ' + editorTime(duration) : ' · poniżej przykład dla 15 s'}</dd>
+      <dt>Proponowani odbiorcy</dt>
       <dd>{audience}</dd>
-      <dt>Test budget · {money.format(budget)}</dt>
-      <dd>{totalCents ? 'Split the budget as evenly as possible across the two hooks.' : 'Use both variants for a creative review. Set a budget for a paid test.'}</dd>
+      <dt>Budżet testowy · {money.format(budget)}</dt>
+      <dd>{totalCents ? 'Podziel budżet możliwie równo między oba otwarcia filmu.' : 'Możesz porównać obie wersje bez wydatków. Ustal budżet, jeśli planujesz płatny test.'}</dd>
     </dl>
-    {!verifiedStyle && <p><a href="#confirmed-track-profile">Confirm the track’s style to refine the audience</a></p>}
-    <h4>Creative A/B test</h4>
+    {!verifiedStyle && <p><a href="#confirmed-track-profile">Potwierdź styl utworu, aby doprecyzować odbiorców</a></p>}
+    <h4>Dwa warianty do porównania</h4>
     <p>{measurement}</p>
     <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 12}}>
       {creatives.map(creative => <article key={creative.name} style={{
@@ -142,19 +142,23 @@ export default function CampaignPlan({artist, filename, channel, budget, clip, s
         minWidth: 0,
       }}>
         <h4 style={{margin: 0}}>{creative.name} · {creative.budget}</h4>
-        <ol style={{paddingInlineStart: 24}}>
-          {creative.scenes.map(scene => <li key={scene.time} style={{marginBlock: 8}}>
-            <strong>{scene.time}</strong> · {scene.action}
-          </li>)}
-        </ol>
-        <p style={{whiteSpace: 'pre-wrap'}}>{creative.caption}</p>
+        <p>{creative.opener}</p>
+        <details>
+          <summary>Przebieg filmu i podpis</summary>
+          <ol style={{paddingInlineStart: 24}}>
+            {creative.scenes.map(scene => <li key={scene.time} style={{marginBlock: 8}}>
+              <strong>{scene.time}</strong> · {scene.action}
+            </li>)}
+          </ol>
+          <p style={{whiteSpace: 'pre-wrap'}}><strong>Podpis reklamy (EN)</strong><br/>{creative.caption}</p>
+        </details>
         {onSelectCreative && <button type="button" onClick={() => onSelectCreative({
           variant: creative.variant, hook: creative.hook, cta: objective.button, clip: range,
-        })}>Use variant {creative.variant} in Video Studio</button>}
+        })}>Otwórz wariant {creative.variant} w studiu wideo</button>}
       </article>)}
     </div>
-    {!onSelectCreative && <p><a href="#video-studio">Open the video studio</a></p>}
-    <button type="button" onClick={() => void copyBrief()}>Copy campaign brief</button>
+    {!onSelectCreative && <p><a href="#video-studio">Otwórz studio wideo</a></p>}
+    <button type="button" onClick={() => void copyBrief()}>Skopiuj plan kampanii</button>
     {copyStatus && <p role="status">{copyStatus}</p>}
   </div>;
 }

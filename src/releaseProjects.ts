@@ -8,6 +8,7 @@ export type ReleaseProjectSettings = {
   clip: {start: number; end: number; score: number} | null;
   draft: boolean;
   analysis?: AudioReport | null;
+  direction?: 'outreach' | 'ads' | 'both';
   campaign: {
     goal: 'listen' | 'follow' | 'presave';
     market: string;
