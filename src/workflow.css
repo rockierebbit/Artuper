@@ -399,6 +399,10 @@
 .workspace .workflow-content audio { display: block; width: 100%; }
 
 .workspace .workflow-page[hidden] { display: none !important; }
+.workspace .workflow-heading, .workspace .workflow-page:not([hidden]) {
+  animation: artuper-stage-enter 220ms cubic-bezier(.2, .7, .3, 1) both;
+}
+.workspace .workflow-page .workflow-summary { margin-block-end: 14px; }
 .workspace .workflow-page > section { margin-block: 0 16px; }
 .workspace .workflow-page > section:last-child { margin-bottom: 0; }
 .workspace .sr-only {
@@ -537,7 +541,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace .workflow-card { animation: none; }
+  .workspace .workflow-card,
+  .workspace .workflow-heading,
+  .workspace .workflow-page:not([hidden]) { animation: none; }
   .workspace .workflow-step,
   .workspace .workflow-step > button,
   .workspace .workflow-content button,

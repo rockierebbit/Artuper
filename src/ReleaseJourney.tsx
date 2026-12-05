@@ -78,7 +78,7 @@ export default function ReleaseJourney({
     if (previousStep.current === step) return;
     previousStep.current = step;
     header.current?.focus({preventScroll: true});
-    header.current?.scrollIntoView({block: 'nearest'});
+    window.scrollTo({top: 0, behavior: 'instant'});
   }, [step]);
 
   const cannotContinue = busy || (step === 'project' && !hasTrack) || (step === 'track' && !hasClip) || !next;
