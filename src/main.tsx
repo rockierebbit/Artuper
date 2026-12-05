@@ -137,9 +137,8 @@ async function classifyMusic(file: File): Promise<MusicTags> {
   }
   const genre = suggest(genres, 'other music', true);
   const mood = suggest(moods, 'neutral');
-  const comparisonFamilies = Object.keys(discogsStyles)
-    .sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0))
-    .slice(0, 2);
+  if (!Object.hasOwn(discogsStyles, genre)) return {genre, mood, style: 'Unclear'};
+  const comparisonFamilies = [genre];
   const candidates = [...new Set(comparisonFamilies.flatMap(family => [
     ...discogsStyles[family],
     ...(family === 'Electronic' ? Object.values(subgenres).flat() : []),
@@ -160,7 +159,7 @@ async function classifyMusic(file: File): Promise<MusicTags> {
       const alternative = second && score(first) < 1.2 * score(second) ? ' / ' + second : '';
       const broadMatch = comparisonFamilies.some(family => score(family) >= score(first));
       const agreement = (votes.get(first) ?? 0) >= 2;
-      style = first + alternative + (broadMatch || !agreement || alternative ? ' (tentative)' : '');
+      style = broadMatch || !agreement || alternative ? 'Unclear' : first;
     }
   }
   return {genre, mood, style};
@@ -215,7 +214,9 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections}: {
       setReport(result);
       setClip(result.profile.clips[0] ?? null);
       setSpectrum(await createSpectrogram(file).catch(() => ''));
-      if (result.rmsDb < -60 || result.duration < 1) {
+      if (corrections?.style) {
+        setTagStatus('Using the confirmed style for this track.');
+      } else if (result.rmsDb < -60 || result.duration < 1) {
         setTagStatus('Not enough audible material for suggestions.');
       } else {
         setTagStatus('Analyzing genre and mood. The first run downloads the model.');
