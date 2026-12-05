@@ -1,68 +1,10 @@
 import VideoStudio from './VideoStudio';
+import CampaignPlan, {type CreativeSelection} from './CampaignPlan';
+import TrackProfileEditor, {type TrackCorrections} from './TrackProfile';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
 import {analyzeAudio,type AudioReport} from './audio';
-const campaignPlans = {
-  Meta: {
-    audience: 'Start with listeners interested in your genre and similar artists. Focus on the locations where you already see listener activity.',
-    first: 'Short vertical video',
-    second: 'Alternate hook for the same audience',
-    callToAction: 'Hear the track and follow for the next release.',
-  },
-  YouTube: {
-    audience: 'Start with listeners watching videos about your genre and similar artists. Focus on the locations where you already see listener activity.',
-    first: 'Main video teaser',
-    second: 'Alternate opening for the same audience',
-    callToAction: 'Listen to the full track and subscribe for the next release.',
-  },
-};
-
-const currency = new Intl.NumberFormat('en-PL', { style: 'currency', currency: 'PLN' });
-
-function CampaignPreview({ artist, filename, channel, budget }: {
-  artist: string;
-  filename: string;
-  channel: keyof typeof campaignPlans;
-  budget: number;
-}) {
-  const [copyStatus, setCopyStatus] = useState('');
-  const plan = campaignPlans[channel];
-  const cents = Math.round(budget * 100);
-  const first = Math.round(cents * 0.7);
-  const title = filename.replace(/\.[^.]+$/, '').trim().replace(/^.+?\s+[-–—]\s+/, '') || filename;
-  const ad = 'Discover “' + title + '” by ' + artist + '. ' + plan.callToAction;
-
-  async function copyAd() {
-    try {
-      await navigator.clipboard.writeText(ad);
-      setCopyStatus('Ad copy copied.');
-    } catch {
-      setCopyStatus('Select the ad text to copy it manually.');
-    }
-  }
-
-  return (
-    <div>
-      <h3>{title} · {artist} · {channel}</h3>
-      <dl>
-        <dt><strong>Campaign objective</strong></dt>
-        <dd>Drive visits to the track page. Compare the cost per visit across the two creatives.</dd>
-        <dt><strong>Audience</strong></dt>
-        <dd>{plan.audience}</dd>
-        <dt><strong>Suggested budget · {currency.format(cents / 100)}</strong></dt>
-        <dd>{plan.first} · {currency.format(first / 100)}</dd>
-        <dd>{plan.second} · {currency.format((cents - first) / 100)}</dd>
-        <dt><strong>Ad copy</strong></dt>
-        <dd>{ad}</dd>
-      </dl>
-      <button type="button" onClick={copyAd}>Copy ad text</button>
-      <p role="status">{copyStatus}</p>
-      <small>Local preview only. Nothing launched or saved.</small>
-    </div>
-  );
-}
-
 // Sample log-spaced frequency bins across the full track using Hann-windowed Goertzel estimates.
 async function createSpectrogram(file: File) {
   const context = new AudioContext();
@@ -195,7 +137,6 @@ async function classifyMusic(file: File): Promise<MusicTags> {
   }
   const genre = suggest(genres, 'other music', true);
   const mood = suggest(moods, 'neutral');
-  const families = genre.replace(' (tentative)', '').split(' / ');
   const comparisonFamilies = Object.keys(discogsStyles)
     .sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0))
     .slice(0, 2);
@@ -231,7 +172,12 @@ function timestamp(seconds: number) {
   return Math.floor(seconds / 60) + ':' + (seconds % 60).toFixed(1).padStart(4, '0');
 }
 
-function AudioAnalysis({file}: {file: File}) {
+function AudioAnalysis({file, onSelection, onAnalysis, corrections}: {
+  file: File;
+  onSelection: (clip: Clip | null) => void;
+  onAnalysis: (report: AudioReport | null) => void;
+  corrections: TrackCorrections | null;
+}) {
   const [url, setUrl] = useState('');
   const [spectrum, setSpectrum] = useState('');
   const [tags, setTags] = useState<MusicTags | null>(null);
@@ -250,6 +196,9 @@ function AudioAnalysis({file}: {file: File}) {
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
+
+  React.useEffect(() => onSelection(clip), [clip, onSelection]);
+  React.useEffect(() => onAnalysis(report), [report, onAnalysis]);
 
   async function run() {
     setBusy(true);
@@ -363,9 +312,10 @@ function AudioAnalysis({file}: {file: File}) {
         </div>}
         <h3>Music profile</h3>
         <dl>
-          <dt>Tempo</dt><dd>{tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)'}</dd>
-          <dt>Suggested genre</dt><dd>{tags?.genre ?? '—'}</dd>
-          <dt>Suggested subgenre</dt><dd>{tags?.style ?? '—'}</dd>
+          <dt>Tempo</dt><dd>{corrections?.bpm != null ? corrections.bpm + ' BPM (confirmed)' : tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)'}</dd>
+          {corrections?.style && <><dt>Confirmed style</dt><dd>{corrections.style}</dd></>}
+          <dt>Model suggestion · genre</dt><dd>{tags?.genre ?? '—'}</dd>
+          <dt>Model suggestion · subgenre</dt><dd>{tags?.style ?? '—'}</dd>
           <dt>Suggested mood</dt><dd>{tags?.mood ?? '—'}</dd>
           <dt>Similar artists</dt><dd>Reference catalogue unavailable</dd>
         </dl>
@@ -456,13 +406,79 @@ function RememberAudio({track, restore}: {track: File | null; restore: (file: Fi
   </>;
 }
 
-function App(){
- const [track,setTrack]=useState<File|null>(null);
- const restoreTrack = React.useCallback((file: File) => setTrack(current => current ?? file), []);
- const [artist,setArtist]=useState('');
- const [budget,setBudget]=useState('0');
- const [channel,setChannel]=useState<keyof typeof campaignPlans>('Meta');
- const [draft,setDraft]=useState(false);
- return <main><header><strong>artuper.</strong><span>Prototype · No live advertising</span></header><h1>Grow real fans.</h1><p>Build your next music campaign.</p><section><h2>01 / Your release</h2><label>Artist<input value={artist} onChange={e=>{setArtist(e.target.value);setDraft(false)}} placeholder="Artist name"/></label><label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={e=>{setTrack(e.target.files?.[0]??null);setDraft(false)}}/></label><p>{track?track.name+' · '+(track.size/1048576).toFixed(1)+' MB · selected locally':'No track selected'}</p><small>Files are processed locally and are not uploaded.</small><RememberAudio track={track} restore={restoreTrack}/>{track&&<AudioAnalysis key={track.name+track.size+track.lastModified} file={track}/> }</section><section><h2>02 / Campaign draft</h2><label>Channel<select value={channel} onChange={e=>{setChannel(e.target.value as keyof typeof campaignPlans);setDraft(false)}}><option>Meta</option><option>YouTube</option></select></label><label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={e=>{setBudget(e.target.value);setDraft(false)}}/></label><button disabled={!track||!artist.trim()||!budget||!Number.isFinite(Number(budget))||Number(budget)<0||Number(budget)>100000} onClick={()=>setDraft(true)}>Preview campaign draft</button>{draft && track && <CampaignPreview artist={artist.trim()} filename={track.name} channel={channel} budget={Number(budget)} />}</section>{track && <VideoStudio key={track.name+track.size+track.lastModified} file={track} artist={artist} /> }<section><h2>03 / Fan acquisition</h2><p>No campaign data yet.</p><small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small></section></main>
+function App() {
+  const [track, setTrack] = useState<File | null>(null);
+  const [fileRevision, setFileRevision] = useState(0);
+  const [artist, setArtist] = useState('');
+  const [budget, setBudget] = useState('0');
+  const [channel, setChannel] = useState<'Meta' | 'YouTube'>('Meta');
+  const [draft, setDraft] = useState(false);
+  const [selectedClip, setSelectedClip] = useState<Clip | null>(null);
+  const [analysis, setAnalysis] = useState<AudioReport | null>(null);
+  const [corrections, setCorrections] = useState<TrackCorrections | null>(null);
+  const [creative, setCreative] = useState<CreativeSelection | null>(null);
+  const restoreTrack = React.useCallback((file: File) => setTrack(current => current ?? file), []);
+  const campaignBudget = Number(budget);
+  const canDraft = track && artist.trim() && budget !== '' && Number.isFinite(campaignBudget) && campaignBudget >= 0 && campaignBudget <= 100000;
+
+  function selectTrack(file: File | null) {
+    setTrack(file);
+    setFileRevision(previous => previous + 1);
+    setAnalysis(null);
+    setCorrections(null);
+    setSelectedClip(null);
+    setCreative(null);
+    setDraft(false);
+  }
+
+  function loadCreative(selection: CreativeSelection) {
+    setCreative(selection);
+    document.getElementById('video-studio')?.scrollIntoView({block: 'start'});
+  }
+
+  return <main>
+    <header><strong>artuper.</strong><span>Prototype · No live advertising</span></header>
+    <h1>Grow real fans.</h1>
+    <p>Build your next music campaign.</p>
+    <section>
+      <h2>01 / Your release</h2>
+      <label>Artist<input value={artist} onChange={event => {
+        setArtist(event.target.value);
+        setDraft(false);
+      }} placeholder="Artist name"/></label>
+      <label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={event => selectTrack(event.target.files?.[0] ?? null)}/></label>
+      <p>{track ? track.name + ' · ' + (track.size / 1048576).toFixed(1) + ' MB · selected locally' : 'No track selected'}</p>
+      <small>Files are processed locally and are not uploaded.</small>
+      <RememberAudio track={track} restore={restoreTrack}/>
+      {track && <>
+        <AudioAnalysis key={'analysis-' + fileRevision} file={track} onSelection={setSelectedClip} onAnalysis={setAnalysis} corrections={corrections} />
+        <TrackProfileEditor key={'profile-' + fileRevision} file={track} onChange={setCorrections}/>
+      </>}
+    </section>
+    <section>
+      <h2>02 / Campaign draft</h2>
+      <label>Channel<select value={channel} onChange={event => {
+        setChannel(event.target.value as typeof channel);
+        setDraft(false);
+      }}><option>Meta</option><option>YouTube</option></select></label>
+      <label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={event => {
+        setBudget(event.target.value);
+        setDraft(false);
+      }}/></label>
+      <button disabled={!canDraft} onClick={() => setDraft(true)}>Build campaign plan</button>
+      {draft && track && <>
+        <CampaignPlan artist={artist.trim()} filename={track.name} channel={channel} budget={campaignBudget} clip={selectedClip}
+          style={corrections?.style} bpm={corrections?.bpm ?? analysis?.bpm} bpmConfirmed={corrections?.bpm != null}
+          onSelectCreative={loadCreative}/>
+      </>}
+    </section>
+    {track && <VideoStudio key={'video-' + fileRevision} file={track} artist={artist} selected={selectedClip}
+      analysis={analysis} confirmedBpm={corrections?.bpm} creative={creative}/>}
+    <section>
+      <h2>03 / Fan acquisition</h2>
+      <p>No campaign data yet.</p>
+      <small>Qualified visits, conversions and consent-based fan acquisition will appear after integrations are connected.</small>
+    </section>
+  </main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
