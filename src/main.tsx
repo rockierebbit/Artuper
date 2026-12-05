@@ -1,6 +1,7 @@
 import VideoStudio from './VideoStudio';
 import CampaignPlan, {type CreativeSelection} from './CampaignPlan';
 import TrackProfileEditor, {type TrackCorrections} from './TrackProfile';
+import ReleaseOutreach from './ReleaseOutreach';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
@@ -473,6 +474,8 @@ function App() {
           onSelectCreative={loadCreative}/>
       </>}
     </section>
+    {track && <ReleaseOutreach key={'outreach-' + fileRevision} file={track} artist={artist}
+      style={corrections?.style} clip={selectedClip}/>}
     {track && <VideoStudio key={'video-' + fileRevision} file={track} artist={artist} selected={selectedClip}
       analysis={analysis} confirmedBpm={corrections?.bpm} creative={creative}/>}
     <section>
