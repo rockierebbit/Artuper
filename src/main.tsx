@@ -10,6 +10,7 @@ import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
 import './workflow.css';
+import './studio-theme.css';
 import {analyzeAudio,type AudioReport} from './audio';
 const campaignPlans = {
   Meta: {
@@ -261,7 +262,8 @@ async function createSpectrogram(file: File) {
     const image = paint.createImageData(width, height);
     for (let i = 0; i < levels.length; i++) {
       const energy = Math.max(0, Math.min(1, (levels[i] - Math.max(-65, peak - 55)) / 55));
-      image.data.set([12 + 224 * energy ** 2, 15 + 210 * energy, 29 + 133 * Math.sqrt(energy), 255], i * 4);
+      const peakEnergy = energy ** 4;
+      image.data.set([9 + 42 * energy + 184 * peakEnergy, 20 + 175 * energy + 57 * peakEnergy, 40 + 154 * energy + 52 * peakEnergy, 255], i * 4);
     }
     paint.putImageData(image, 0, 0);
     return canvas.toDataURL();
@@ -551,14 +553,14 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
         <p>Wybierz próbkę blisko najbardziej charakterystycznego momentu, np. wejścia basu lub dropu. Ustaw granice suwakami albo przeciągnij zaznaczenie.</p>
         {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Pokaż przebieg fali' : 'Pokaż spektrogram'}</button>}
         {spectrum && showSpectrum && <small>Jasne obszary pokazują silniejsze częstotliwości. Kliknij wykres, aby przejść do wybranego momentu.</small>}
-        <svg viewBox="0 0 384 80" width="100%" role="img" aria-label={spectrum && showSpectrum ? 'Spektrogram z zaznaczeniem klipu i pozycją odtwarzania' : 'Przebieg fali z zaznaczeniem klipu i pozycją odtwarzania'} onClick={event => {
+        <svg className="studio-waveform" viewBox="0 0 384 80" width="100%" role="img" aria-label={spectrum && showSpectrum ? 'Spektrogram z zaznaczeniem klipu i pozycją odtwarzania' : 'Przebieg fali z zaznaczeniem klipu i pozycją odtwarzania'} onClick={event => {
           const bounds = event.currentTarget.getBoundingClientRect();
           seek(duration * Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)));
         }}>
           {spectrum && showSpectrum && <image href={spectrum} width="384" height="80" preserveAspectRatio="none" />}
-          {(!spectrum || !showSpectrum) && report.waveform.map((value, i) => <rect key={i} x={i * 4} y={40 - Math.min(39, value * 39)} width="3" height={Math.max(1, Math.min(78, value * 78))} fill="#c5f56b" />)}
-          {report.profile.clips.map(candidate => <rect key={candidate.start} x={x(candidate.start)} y="2" width={x(candidate.end - candidate.start)} height="76" fill="none" stroke="#c5f56b" strokeDasharray="2 3" />)}
-          {clip && <rect x={x(clip.start)} y="2" width={x(clip.end - clip.start)} height="76" fill="#80adff" fillOpacity=".23" stroke="#80adff" strokeWidth="2"
+          {(!spectrum || !showSpectrum) && report.waveform.map((value, i) => <rect key={i} x={i * 4} y={40 - Math.min(39, value * 39)} width="3" height={Math.max(1, Math.min(78, value * 78))} fill="var(--studio-accent)" fillOpacity=".76" />)}
+          {report.profile.clips.map(candidate => <rect key={candidate.start} x={x(candidate.start)} y="2" width={x(candidate.end - candidate.start)} height="76" fill="none" stroke="var(--studio-muted)" strokeDasharray="2 3" pointerEvents="none" />)}
+          {clip && <rect x={x(clip.start)} y="2" width={x(clip.end - clip.start)} height="76" fill="var(--studio-accent)" fillOpacity=".18" stroke="var(--studio-accent)" strokeWidth="1.5"
             style={{cursor: 'grab', touchAction: 'none'}}
             onClick={event => event.stopPropagation()}
             onPointerDown={event => {
@@ -586,7 +588,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
             }}
             onLostPointerCapture={() => {clipDrag.current = null;}}
           />}
-          {clip && [clip.start, clip.end].map((time, index) => <line key={index} x1={x(time)} x2={x(time)} y1="0" y2="80" stroke="#80adff" strokeWidth="3" pointerEvents="none" />)}
+          {clip && [clip.start, clip.end].map((time, index) => <line key={index} x1={x(time)} x2={x(time)} y1="0" y2="80" stroke="var(--studio-accent)" strokeWidth="2" pointerEvents="none" />)}
           <line x1={x(position)} x2={x(position)} y1="0" y2="80" stroke="white" strokeWidth="2" pointerEvents="none" />
         </svg>
         <div style={{display: 'flex', justifyContent: 'space-between'}}><small>0:00</small><small>{timestamp(duration / 2)}</small><small>{timestamp(duration)}</small></div>

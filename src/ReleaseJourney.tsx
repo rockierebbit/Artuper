@@ -1,4 +1,5 @@
 import {useEffect, useRef, type ReactNode} from 'react';
+import StageSignal from './StageSignal';
 
 export type Direction = 'outreach' | 'ads' | 'both';
 export type JourneyStep = 'project' | 'track' | 'direction' | 'outreach' | 'campaign' | 'video' | 'review';
@@ -115,6 +116,7 @@ export default function ReleaseJourney({
         <h1 id="workflow-title" tabIndex={-1} ref={header}>{current.title}</h1>
         <p className="workflow-question">{current.question}</p>
         <p>{current.lead}</p>
+        <StageSignal step={step}/>
       </div>
       <div className="workflow-content">{children}</div>
       <footer className="workflow-footer">

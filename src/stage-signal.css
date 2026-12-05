@@ -1,0 +1,60 @@
+.workspace .workflow-heading .stage-signal {
+  position: absolute;
+  inset: 50% 3.1% auto auto;
+  width: min(39%, 410px);
+  transform: translateY(-50%);
+  color: var(--stage-art, var(--studio-accent));
+  pointer-events: none;
+  user-select: none;
+}
+
+.stage-signal svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 11px 22px #03091091);
+  animation: stage-signal-in 620ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.stage-signal-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stage-signal-rise 730ms cubic-bezier(.16, 1, .3, 1) var(--signal-delay, 0ms) both;
+}
+
+.stage-signal-trace {
+  stroke-dasharray: 1;
+  animation: stage-signal-draw 1050ms cubic-bezier(.42, 0, .28, 1) both;
+}
+
+.stage-signal-nodes { animation: stage-signal-beacons 980ms ease-out both; }
+
+@keyframes stage-signal-in {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes stage-signal-rise {
+  0% { opacity: .14; transform: scaleY(.1); }
+  62% { opacity: .96; transform: scaleY(1.08); }
+  100% { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes stage-signal-draw {
+  from { stroke-dashoffset: 1; opacity: .2; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes stage-signal-beacons {
+  0%, 20% { opacity: 0; }
+  79% { opacity: 1; }
+  100% { opacity: .88; }
+}
+
+@media (max-width: 760px) {
+  .workspace .workflow-heading .stage-signal { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-signal svg, .stage-signal-bar, .stage-signal-trace, .stage-signal-nodes { animation: none; }
+}

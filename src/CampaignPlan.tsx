@@ -106,7 +106,7 @@ export default function CampaignPlan({artist, filename, channel, budget, clip, s
   return <div className="campaign-plan">
     <h3>{title} · {artist}</h3>
     <p>{channel} · {platform.placement} · Pionowo 9:16{position ? ' · ' + position : ''}</p>
-    <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 12}}>
+    <div className="studio-item-grid studio-item-grid--settings">
       <label>Cel kampanii<select value={goal} onChange={event => {
         updateSettings({...settings, goal: event.target.value as Goal});
         setCopyStatus('');
@@ -133,32 +133,26 @@ export default function CampaignPlan({artist, filename, channel, budget, clip, s
     {!verifiedStyle && <p><a href="#confirmed-track-profile">Potwierdź styl utworu, aby doprecyzować odbiorców</a></p>}
     <h4>Dwa warianty do porównania</h4>
     <p>{measurement}</p>
-    <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 12}}>
-      {creatives.map(creative => <article key={creative.name} style={{
-        padding: 18,
-        border: '1px solid #ffffff20',
-        borderRadius: 16,
-        background: '#181321',
-        minWidth: 0,
-      }}>
-        <h4 style={{margin: 0}}>{creative.name} · {creative.budget}</h4>
+    <div className="studio-item-grid studio-item-grid--creatives">
+      {creatives.map(creative => <article key={creative.name} data-variant={creative.variant} className="studio-item-card studio-item-card--creative">
+        <h4>{creative.name} · {creative.budget}</h4>
         <p>{creative.opener}</p>
         <details>
           <summary>Przebieg filmu i podpis</summary>
-          <ol style={{paddingInlineStart: 24}}>
-            {creative.scenes.map(scene => <li key={scene.time} style={{marginBlock: 8}}>
+          <ol className="studio-scene-list">
+            {creative.scenes.map(scene => <li key={scene.time}>
               <strong>{scene.time}</strong> · {scene.action}
             </li>)}
           </ol>
-          <p style={{whiteSpace: 'pre-wrap'}}><strong>Podpis reklamy (EN)</strong><br/>{creative.caption}</p>
+          <p className="studio-caption"><strong>Podpis reklamy (EN)</strong><br/>{creative.caption}</p>
         </details>
-        {onSelectCreative && <button type="button" onClick={() => onSelectCreative({
+        {onSelectCreative && <button type="button" className="workspace-button-primary" onClick={() => onSelectCreative({
           variant: creative.variant, hook: creative.hook, cta: objective.button, clip: range,
         })}>Otwórz wariant {creative.variant} w studiu wideo</button>}
       </article>)}
     </div>
     {!onSelectCreative && <p><a href="#video-studio">Otwórz studio wideo</a></p>}
-    <button type="button" onClick={() => void copyBrief()}>Skopiuj plan kampanii</button>
+    <button type="button" className="workspace-button-secondary" onClick={() => void copyBrief()}>Skopiuj plan kampanii</button>
     {copyStatus && <p role="status">{copyStatus}</p>}
   </div>;
 }

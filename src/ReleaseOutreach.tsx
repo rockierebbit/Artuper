@@ -206,15 +206,15 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
     <h3>Sprawdzone źródła zgłoszeń</h3>
     <p>Dodaj wybranego odbiorcę do listy, a potem przygotuj szkic zgłoszenia. Zgłoszenie wysyłasz przez oficjalny formularz.</p>
     <small>Linki sprawdzone 5 grudnia 2026.</small>
-    <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBlock: 12}}>
+    <div className="studio-item-grid studio-item-grid--sources">
       {sources.map(source => {
         const included = targets.some(target => target.name === source.name && target.url === source.url);
         const addLabel = included ? 'Na Twojej liście' : 'Dodaj do listy';
-        return <article key={source.name} style={{padding: 14, border: '1px solid #ffffff20', borderRadius: 16, minWidth: 0}}>
-          <h4 style={{margin: 0}}>{displayName(source.name)}</h4>
+        return <article key={source.name} className={'studio-item-card studio-item-card--source' + (included ? ' studio-item-card--active' : '')}>
+          <h4>{displayName(source.name)}</h4>
           <p>{source.guidance}</p>
           <p><a href={source.url} target="_blank" rel="noreferrer">{source.kind === 'Label' ? 'Oficjalne instrukcje wysłania demo' : 'Otwórz Spotify for Artists'}</a> · <a href={source.evidence} target="_blank" rel="noreferrer">{source.kind === 'Label' ? 'Katalog lub profil wytwórni' : 'Instrukcja Spotify'}</a></p>
-          <button type="button" aria-label={addLabel + ': ' + displayName(source.name)} disabled={!ready || included} onClick={() =>
+          <button type="button" className="workspace-button-secondary" aria-label={addLabel + ': ' + displayName(source.name)} disabled={!ready || included} onClick={() =>
             addTarget({name: source.name, kind: source.kind, url: source.url, notes: source.guidance})}>{addLabel}</button>
         </article>;
       })}
@@ -238,21 +238,23 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
         </select></label>
         <label>Nazwa<input value={name} onChange={event => setName(event.target.value)} required maxLength={120}/></label>
         <label>Link do zgłoszeń lub kontaktu<input type="url" value={url} onChange={event => setUrl(event.target.value)} required maxLength={2000}/></label>
-        <button disabled={!ready}>Dodaj odbiorcę</button>
+        <button type="submit" className="workspace-button-primary" disabled={!ready}>Dodaj odbiorcę</button>
       </form>
     </details>
     <h3>Twoja lista zgłoszeń</h3>
     {!ready ? <p>Odczytuję zapisaną listę…</p> : targets.length === 0 && <p>Dodaj odbiorcę, aby przygotować pierwsze zgłoszenie.</p>}
     {targets.length > 0 && <>
       <label>Link do odsłuchu<input type="url" value={listening} onChange={event => setListening(event.target.value)} placeholder="Prywatny odsłuch lub link do wydania" /></label>
-      {targets.map(target => <article key={target.id} className="outreach-target">
+      <div className="studio-item-grid studio-item-grid--targets">
+      {targets.map(target => <article key={target.id} className={'outreach-target studio-item-card studio-item-card--target'
+        + (editing?.id === target.id || pitch?.id === target.id ? ' studio-item-card--active' : '')}>
         <h4>{displayName(target.name)}</h4>
         <p>{kindLabel[target.kind]} · <a href={target.url} target="_blank" rel="noreferrer">Otwórz link do zgłoszeń</a></p>
         <label>Status · {displayName(target.name)}<select value={target.stage} onChange={event => writeTarget({...target, stage: event.target.value as Stage})}>
           {stages.map(stage => <option key={stage} value={stage}>{stageLabel[stage]}</option>)}
         </select></label>
         {target.notes && <p>{target.notes}</p>}
-        <button type="button" aria-label={'Przygotuj szkic zgłoszenia dla ' + displayName(target.name)} onClick={() => {
+        <button type="button" className="workspace-button-primary" aria-label={'Przygotuj szkic zgłoszenia dla ' + displayName(target.name)} onClick={() => {
           const stream = webUrl(listening);
           if (listening.trim() && !stream) { setStatus('Wpisz poprawny link do odsłuchu albo zostaw to pole puste.'); return; }
           setPitch({id: target.id, text: makePitch(target, title, artist.trim(), styleTerm, stream, clip)});
@@ -260,9 +262,9 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
         }}>Przygotuj szkic zgłoszenia</button>
         {pitch?.id === target.id && <>
           <label>Szkic zgłoszenia (EN)<textarea rows={5} value={pitch.text} onChange={event => setPitch({id: target.id, text: event.target.value})}/></label>
-          <button type="button" onClick={() => void copyDraft()}>Skopiuj szkic</button>
+          <button type="button" className="workspace-button-secondary" onClick={() => void copyDraft()}>Skopiuj szkic</button>
         </>}
-        <button type="button" aria-label={'Edytuj dane odbiorcy: ' + displayName(target.name)} onClick={() => setEditing({...target})}>Edytuj dane odbiorcy</button>
+        <button type="button" className="workspace-button-secondary" aria-label={'Edytuj dane odbiorcy: ' + displayName(target.name)} onClick={() => setEditing({...target})}>Edytuj dane odbiorcy</button>
         {editing?.id === target.id && <form onSubmit={event => {
           event.preventDefault();
           const validUrl = webUrl(editing.url);
@@ -273,14 +275,17 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
           <label>Nazwa odbiorcy<input required value={editing.name} maxLength={120} onChange={event => setEditing({...editing, name: event.target.value})}/></label>
           <label>Link do zgłoszeń<input type="url" required value={editing.url} maxLength={2000} onChange={event => setEditing({...editing, url: event.target.value})}/></label>
           <label>Notatki<textarea value={editing.notes} maxLength={2000} rows={3} onChange={event => setEditing({...editing, notes: event.target.value})}/></label>
-          <button disabled={!editing.name.trim()}>Zapisz zmiany</button>
-          <button type="button" onClick={() => setEditing(null)}>Anuluj</button>
-          <button type="button" onClick={() => removeTarget(target)}>Usuń z listy</button>
+          <div className="studio-card-actions">
+            <button type="submit" className="workspace-button-primary" disabled={!editing.name.trim()}>Zapisz zmiany</button>
+            <button type="button" className="workspace-button-secondary" onClick={() => setEditing(null)}>Anuluj</button>
+            <button type="button" className="workspace-button-secondary" onClick={() => removeTarget(target)}>Usuń z listy</button>
+          </div>
         </form>}
       </article>)}
+      </div>
     </>}
     {status && <p role="status">{status}</p>}
-    {removed && <button type="button" onClick={() => { writeTarget(removed); setRemoved(null); }}>Przywróć usuniętego odbiorcę</button>}
+    {removed && <button type="button" className="workspace-button-secondary" onClick={() => { writeTarget(removed); setRemoved(null); }}>Przywróć usuniętego odbiorcę</button>}
     <small>Lista i statusy zostają w tej przeglądarce.</small>
   </section>;
 }
