@@ -2,6 +2,8 @@ import VideoStudio from './VideoStudio';
 import CampaignPlan, {type CreativeSelection} from './CampaignPlan';
 import TrackProfileEditor, {type TrackCorrections} from './TrackProfile';
 import ReleaseOutreach from './ReleaseOutreach';
+import ReleaseProjectsPanel from './ReleaseProjectsPanel';
+import useReleaseWorkspace from './useReleaseWorkspace';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
@@ -172,19 +174,21 @@ function timestamp(seconds: number) {
   return Math.floor(seconds / 60) + ':' + (seconds % 60).toFixed(1).padStart(4, '0');
 }
 
-function AudioAnalysis({file, onSelection, onAnalysis, corrections}: {
+function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialReport, initialClip}: {
   file: File;
   onSelection: (clip: Clip | null) => void;
   onAnalysis: (report: AudioReport | null) => void;
   corrections: TrackCorrections | null;
+  initialReport: AudioReport | null;
+  initialClip: Clip | null;
 }) {
   const [url, setUrl] = useState('');
   const [spectrum, setSpectrum] = useState('');
   const [tags, setTags] = useState<MusicTags | null>(null);
   const [tagStatus, setTagStatus] = useState('');
   const [showSpectrum, setShowSpectrum] = useState(true);
-  const [report, setReport] = useState<AudioReport | null>(null);
-  const [clip, setClip] = useState<Clip | null>(null);
+  const [report, setReport] = useState<AudioReport | null>(initialReport);
+  const [clip, setClip] = useState<Clip | null>(initialClip);
   const [position, setPosition] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -197,23 +201,31 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections}: {
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 
+  const restoredAnalysis = React.useRef(initialReport !== null);
+  React.useEffect(() => {
+    if (!restoredAnalysis.current) return;
+    let active = true;
+    createSpectrogram(file).then(spectrum => {
+      if (active) setSpectrum(spectrum);
+    }).catch(() => undefined);
+    return () => {active = false;};
+  }, [file]);
+
   React.useEffect(() => onSelection(clip), [clip, onSelection]);
   React.useEffect(() => onAnalysis(report), [report, onAnalysis]);
 
   async function run() {
     setBusy(true);
     setError('');
-    setReport(null);
     setSpectrum('');
     setTags(null);
     setTagStatus('');
-    setClip(null);
     setPosition(0);
     stopAt.current = null;
     try {
       const result = await analyzeAudio(file);
       setReport(result);
-      setClip(result.profile.clips[0] ?? null);
+      setClip(previous => previous && previous.end <= result.duration ? previous : result.profile.clips[0] ?? null);
       setSpectrum(await createSpectrogram(file).catch(() => ''));
       if (corrections?.style) {
         setTagStatus('Using the confirmed style for this track.');
@@ -370,7 +382,7 @@ function savedAudio(mode: 'readonly' | 'readwrite', file?: File | null): Promise
   });
 }
 
-function RememberAudio({track, restore}: {track: File | null; restore: (file: File) => void}) {
+function RememberAudio({track, allowRemember}: {track: File | null; allowRemember: boolean}) {
   const [saved, setSaved] = useState<File | null>(null);
   const [busy, setBusy] = useState(true);
   const [status, setStatus] = useState('');
@@ -379,14 +391,13 @@ function RememberAudio({track, restore}: {track: File | null; restore: (file: Fi
     savedAudio('readonly').then(file => {
       if (!active || !file) return;
       setSaved(file);
-      restore(file);
     }).catch(() => {
       if (active) setStatus('Saved audio could not be restored.');
     }).finally(() => {
       if (active) setBusy(false);
     });
     return () => { active = false; };
-  }, [restore]);
+  }, []);
 
   async function save(file: File | null) {
     setBusy(true);
@@ -402,39 +413,31 @@ function RememberAudio({track, restore}: {track: File | null; restore: (file: Fi
   }
 
   return <>
-    {track && track !== saved && <button type="button" disabled={busy} onClick={() => void save(track)}>Remember this audio on this device</button>}
+    {allowRemember && track && track !== saved && <button type="button" disabled={busy} onClick={() => void save(track)}>Remember this audio on this device</button>}
     {saved && <button type="button" disabled={busy} onClick={() => void save(null)}>Forget saved audio</button>}
     {status && <small role="status">{status}</small>}
   </>;
 }
 
+const restoreRememberedAudio = () => savedAudio('readonly');
+
 function App() {
-  const [track, setTrack] = useState<File | null>(null);
-  const [fileRevision, setFileRevision] = useState(0);
-  const [artist, setArtist] = useState('');
-  const [budget, setBudget] = useState('0');
-  const [channel, setChannel] = useState<'Meta' | 'YouTube'>('Meta');
-  const [draft, setDraft] = useState(false);
-  const [selectedClip, setSelectedClip] = useState<Clip | null>(null);
-  const [analysis, setAnalysis] = useState<AudioReport | null>(null);
-  const [corrections, setCorrections] = useState<TrackCorrections | null>(null);
-  const [creative, setCreative] = useState<CreativeSelection | null>(null);
-  const restoreTrack = React.useCallback((file: File) => setTrack(current => current ?? file), []);
+  const {workspace, projects, dirty, busy, status, updateSettings, setTitle, selectTrack, save, open, startNew} = useReleaseWorkspace(restoreRememberedAudio);
+  const {file: track, project, title, settings, revision} = workspace;
+  const {artist, budget, channel, clip: selectedClip, draft, releaseDate, campaign} = settings;
+  const analysis = settings.analysis ?? null;
+  const [profile, setProfile] = useState<{revision: number; value: TrackCorrections | null} | null>(null);
+  const [videoPlan, setVideoPlan] = useState<{revision: number; value: CreativeSelection} | null>(null);
+  const corrections = profile?.revision === revision ? profile.value : null;
+  const creative = videoPlan?.revision === revision ? videoPlan.value : null;
+  const onProfile = React.useCallback((value: TrackCorrections | null) => setProfile({revision, value}), [revision]);
+  const onSelection = React.useCallback((clip: Clip | null) => updateSettings({clip}), [updateSettings]);
+  const onAnalysis = React.useCallback((report: AudioReport | null) => updateSettings({analysis: report}), [updateSettings]);
   const campaignBudget = Number(budget);
   const canDraft = track && artist.trim() && budget !== '' && Number.isFinite(campaignBudget) && campaignBudget >= 0 && campaignBudget <= 100000;
 
-  function selectTrack(file: File | null) {
-    setTrack(file);
-    setFileRevision(previous => previous + 1);
-    setAnalysis(null);
-    setCorrections(null);
-    setSelectedClip(null);
-    setCreative(null);
-    setDraft(false);
-  }
-
   function loadCreative(selection: CreativeSelection) {
-    setCreative(selection);
+    setVideoPlan({revision, value: selection});
     document.getElementById('video-studio')?.scrollIntoView({block: 'start'});
   }
 
@@ -442,41 +445,41 @@ function App() {
     <header><strong>artuper.</strong><span>Prototype · No live advertising</span></header>
     <h1>Grow real fans.</h1>
     <p>Build your next music campaign.</p>
+    <ReleaseProjectsPanel projects={projects} activeId={project?.id ?? null} name={title} setName={setTitle}
+      releaseDate={releaseDate} setReleaseDate={value => updateSettings({releaseDate: value})}
+      hasTrack={track !== null} dirty={dirty} busy={busy} status={status}
+      onSave={() => void save()} onOpen={id => void open(id)} onNew={startNew}/>
     <section>
       <h2>01 / Your release</h2>
-      <label>Artist<input value={artist} onChange={event => {
-        setArtist(event.target.value);
-        setDraft(false);
-      }} placeholder="Artist name"/></label>
-      <label>Audio file<input type="file" accept="audio/*,.wav,.mp3,.flac" onChange={event => selectTrack(event.target.files?.[0] ?? null)}/></label>
+      <label>Artist<input value={artist} onChange={event => updateSettings({artist: event.target.value})} placeholder="Artist name"/></label>
+      {project ? <small>Audio is saved in this project. Start a new project for another track.</small>
+        : <label>Audio file<input key={revision} type="file" accept="audio/*,.wav,.mp3,.flac" disabled={busy}
+          onChange={event => selectTrack(event.target.files?.[0] ?? null)}/></label>}
       <p>{track ? track.name + ' · ' + (track.size / 1048576).toFixed(1) + ' MB · selected locally' : 'No track selected'}</p>
       <small>Files are processed locally and are not uploaded.</small>
-      <RememberAudio track={track} restore={restoreTrack}/>
+      <RememberAudio track={track} allowRemember={!project}/>
       {track && <>
-        <AudioAnalysis key={'analysis-' + fileRevision} file={track} onSelection={setSelectedClip} onAnalysis={setAnalysis} corrections={corrections} />
-        <TrackProfileEditor key={'profile-' + fileRevision} file={track} onChange={setCorrections}/>
+        <AudioAnalysis key={'analysis-' + revision} file={track} onSelection={onSelection} onAnalysis={onAnalysis}
+          initialReport={analysis} initialClip={selectedClip} corrections={corrections} />
+        <TrackProfileEditor key={'profile-' + revision} file={track} onChange={onProfile}/>
       </>}
     </section>
     <section>
       <h2>02 / Campaign draft</h2>
-      <label>Channel<select value={channel} onChange={event => {
-        setChannel(event.target.value as typeof channel);
-        setDraft(false);
-      }}><option>Meta</option><option>YouTube</option></select></label>
-      <label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={event => {
-        setBudget(event.target.value);
-        setDraft(false);
-      }}/></label>
-      <button disabled={!canDraft} onClick={() => setDraft(true)}>Build campaign plan</button>
-      {draft && track && <>
-        <CampaignPlan artist={artist.trim()} filename={track.name} channel={channel} budget={campaignBudget} clip={selectedClip}
+      <label>Channel<select value={channel} onChange={event => updateSettings({channel: event.target.value as typeof channel})}>
+        <option>Meta</option><option>YouTube</option>
+      </select></label>
+      <label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={event => updateSettings({budget: event.target.value})}/></label>
+      <button disabled={!canDraft} onClick={() => updateSettings({draft: true})}>Build campaign plan</button>
+      {draft && canDraft && track && <>
+        <CampaignPlan key={'campaign-' + revision} artist={artist.trim()} filename={track.name} channel={channel} budget={campaignBudget} clip={selectedClip}
           style={corrections?.style} bpm={corrections?.bpm ?? analysis?.bpm} bpmConfirmed={corrections?.bpm != null}
-          onSelectCreative={loadCreative}/>
+          settings={campaign} onSettingsChange={next => updateSettings({campaign: next})} onSelectCreative={loadCreative}/>
       </>}
     </section>
-    {track && <ReleaseOutreach key={'outreach-' + fileRevision} file={track} artist={artist}
+    {track && <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist}
       style={corrections?.style} clip={selectedClip}/>}
-    {track && <VideoStudio key={'video-' + fileRevision} file={track} artist={artist} selected={selectedClip}
+    {track && <VideoStudio key={'video-' + revision} file={track} artist={artist} selected={selectedClip}
       analysis={analysis} confirmedBpm={corrections?.bpm} creative={creative}/>}
     <section>
       <h2>03 / Fan acquisition</h2>
