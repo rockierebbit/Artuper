@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import type {ReleaseProjectSettings} from './releaseProjects';
 
 type Channel = 'Meta' | 'YouTube';
 type Clip = {start: number; end: number};
@@ -13,6 +14,8 @@ type CampaignProps = {
   bpm?: number | null;
   bpmConfirmed?: boolean;
   onSelectCreative?: (selection: CreativeSelection) => void;
+  settings?: ReleaseProjectSettings['campaign'];
+  onSettingsChange?: (settings: ReleaseProjectSettings['campaign']) => void;
 };
 
 const money = new Intl.NumberFormat('en-PL', {style: 'currency', currency: 'PLN'});
@@ -36,10 +39,11 @@ function editorTime(seconds: number) {
   return Number(seconds.toFixed(1)) + ' s';
 }
 
-export default function CampaignPlan({artist, filename, channel, budget, clip, style, bpm, bpmConfirmed, onSelectCreative}: CampaignProps) {
-  const [goal, setGoal] = useState<Goal>('listen');
-  const [market, setMarket] = useState('');
-  const [destination, setDestination] = useState('');
+export default function CampaignPlan({artist, filename, channel, budget, clip, style, bpm, bpmConfirmed, onSelectCreative, settings: savedSettings, onSettingsChange}: CampaignProps) {
+  const [localSettings, setLocalSettings] = useState<ReleaseProjectSettings['campaign']>({goal: 'listen', market: '', destination: ''});
+  const settings = savedSettings ?? localSettings;
+  const updateSettings = onSettingsChange ?? setLocalSettings;
+  const {goal, market, destination} = settings;
   const [copyStatus, setCopyStatus] = useState('');
   const objective = goals[goal];
   const platform = channels[channel];
@@ -104,17 +108,17 @@ export default function CampaignPlan({artist, filename, channel, budget, clip, s
     <p>{channel} · {platform.placement} · Vertical 9:16{position ? ' · ' + position : ''}</p>
     <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 12}}>
       <label>Campaign goal<select value={goal} onChange={event => {
-        setGoal(event.target.value as Goal);
+        updateSettings({...settings, goal: event.target.value as Goal});
         setCopyStatus('');
       }}>
         {Object.entries(goals).map(([id, entry]) => <option key={id} value={id}>{entry.name}</option>)}
       </select></label>
       <label>Market<input value={market} placeholder="e.g. Poland" onChange={event => {
-        setMarket(event.target.value);
+        updateSettings({...settings, market: event.target.value});
         setCopyStatus('');
       }}/></label>
       <label>Destination link<input type="url" value={destination} placeholder="Release, profile or pre-save link" onChange={event => {
-        setDestination(event.target.value);
+        updateSettings({...settings, destination: event.target.value});
         setCopyStatus('');
       }}/></label>
     </div>
