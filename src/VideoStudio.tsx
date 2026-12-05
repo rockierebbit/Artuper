@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {analyzeAudio, type AudioReport} from './audio';
+import type {CreativeSelection} from './CampaignPlan';
 
 const styles = {
   Cinematic: ['#94684b', 'Slow push-in, reveal the title on the first strong hit.'],
@@ -18,7 +19,7 @@ type Region = {start: number; end: number};
 
 async function renderVideo(
   file: File, region: Region, palette: string, title: string, artist: string,
-  photo: File | null, bpm: number | null,
+  photo: File | null, bpm: number | null, creative?: CreativeSelection | null,
 ) {
   const canvas = document.createElement('canvas');
   canvas.width = 720;
@@ -58,6 +59,9 @@ async function renderVideo(
     function draw() {
       if (!paint) return;
       const time = Math.max(0, audio.currentTime - start);
+      const hookEnd = Math.min(2, duration / 3);
+      const opening = time < hookEnd;
+      const closing = time >= duration - hookEnd;
       analyser.getByteFrequencyData(spectrum);
       const bass = spectrum.slice(1, 13).reduce((sum, value) => sum + value, 0) / (12 * 255);
       const pulse = bpm ? Math.exp(-7 * ((time * bpm / 60) % 1)) : 0;
@@ -74,7 +78,7 @@ async function renderVideo(
       paint.fillStyle = gradient;
       paint.fillRect(0, 0, 720, 1280);
       paint.strokeStyle = '#fff9';
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < (opening && creative?.variant === 'B' ? 0 : 5); i++) {
         paint.beginPath();
         paint.lineWidth = 2 + i;
         paint.arc(360, 515, 70 + i * 40 + bass * 45 + pulse * 10, time + i, time + i + 4.7);
@@ -83,11 +87,11 @@ async function renderVideo(
       paint.fillStyle = '#fff';
       paint.textAlign = 'center';
       paint.font = '700 58px system-ui';
-      paint.fillText(title, 360, 920, 600);
+      paint.fillText(opening && creative ? creative.hook : title, 360, 920, 600);
       paint.font = '500 29px system-ui';
       paint.fillText(artist, 360, 975, 600);
       paint.font = '600 23px system-ui';
-      paint.fillText(time < duration - 2 ? 'NEW MUSIC' : 'LISTEN NOW', 360, 1050);
+      paint.fillText(closing ? creative?.cta ?? 'LISTEN NOW' : 'NEW MUSIC', 360, 1050, 600);
       frame = requestAnimationFrame(draw);
     }
     source.onended = () => { if (recorder.state === 'recording') recorder.stop(); };
@@ -105,8 +109,16 @@ async function renderVideo(
   }
 }
 
-export default function VideoStudio({file, artist, selected}: {file: File; artist: string; selected?: Region | null}) {
-  const [report, setReport] = useState<AudioReport | null>(null);
+export default function VideoStudio({file, artist, selected, analysis, confirmedBpm, creative}: {
+  file: File;
+  artist: string;
+  selected?: Region | null;
+  analysis?: AudioReport | null;
+  confirmedBpm?: number | null;
+  creative?: CreativeSelection | null;
+}) {
+  const [videoReport, setReport] = useState<AudioReport | null>(null);
+  const report = analysis ?? videoReport;
   const [duration, setDuration] = useState(15);
   const [manualStart, setManualStart] = useState<number | null>(null);
   const [style, setStyle] = useState<Style | 'Automatic'>('Automatic');
@@ -119,9 +131,19 @@ export default function VideoStudio({file, artist, selected}: {file: File; artis
   const [result, setResult] = useState<{url: string; extension: string} | null>(null);
   const resultUrl = useRef('');
   useEffect(() => () => URL.revokeObjectURL(resultUrl.current), []);
+  const campaignDuration = creative?.clip
+    ? Number((creative.clip.end - creative.clip.start).toFixed(3))
+    : null;
+  const choices = [...new Set([6, 10, 15, 20, 30, ...(campaignDuration ? [campaignDuration] : [])])].sort((a, b) => a - b);
+  useEffect(() => {
+    if (!creative) return;
+    setDuration(campaignDuration ?? 15);
+    setManualStart(creative.clip?.start ?? null);
+  }, [creative, campaignDuration]);
   const sourceDuration = report?.duration ?? 0;
+  const bpm = confirmedBpm ?? report?.bpm ?? null;
   const actualStyle = style === 'Automatic'
-    ? (report?.bpm ?? 0) >= 125 ? 'High Energy' : 'Cinematic'
+    ? (bpm ?? 0) >= 125 ? 'High Energy' : 'Cinematic'
     : style;
   const maxStart = Math.max(0, sourceDuration - duration);
   const start = Math.min(maxStart, manualStart ?? selected?.start ?? report?.profile.clips[0]?.start ?? 0);
@@ -145,7 +167,8 @@ export default function VideoStudio({file, artist, selected}: {file: File; artis
     setBusy(true);
     setError('');
     try {
-      const video = await renderVideo(file, {start, end}, styles[actualStyle][0], file.name.replace(/\.[^.]+$/, ''), artist.trim(), photo, report?.bpm ?? null);
+      const title = file.name.replace(/\.[^.]+$/, '').replace(/^.+?\s+[-–—]\s+/, '');
+      const video = await renderVideo(file, {start, end}, styles[actualStyle][0], title, artist.trim(), photo, bpm, creative);
       URL.revokeObjectURL(resultUrl.current);
       resultUrl.current = URL.createObjectURL(video);
       setResult({url: resultUrl.current, extension: video.type.includes('mp4') ? 'mp4' : 'webm'});
@@ -156,14 +179,15 @@ export default function VideoStudio({file, artist, selected}: {file: File; artis
   return <section aria-labelledby="video-studio">
     <h2 id="video-studio">AI Music Video &amp; Ads Generator</h2>
     <p>Create a vertical, audio-reactive promo locally.</p>
+    {creative && <p role="status">Campaign creative {creative.variant} · {creative.hook} · {creative.cta}</p>}
     {!report && <button type="button" disabled={busy} onClick={() => void analyze()}>Analyze for video</button>}
-    {report && <p>{report.bpm ? `${report.bpm} BPM` : 'Tempo unclear'} · {report.profile.key ?? 'Key unclear'} · {report.profile.activity}</p>}
+    {report && <p>{bpm ? `${bpm} BPM (${confirmedBpm ? 'confirmed' : 'estimated'})` : 'Tempo unclear'} · {report.profile.key ?? 'Key unclear'} · {report.profile.activity}</p>}
     {report && energyLift && energyLift.change > 0.1 && <p>
       Possible energy lift near {(energyLift.index * sourceDuration / report.waveform.length).toFixed(1)} s.
       {' '}<button type="button" onClick={() => setManualStart(Math.max(0, energyLift.index * sourceDuration / report.waveform.length - 2))}>Start just before the lift</button>
     </p>}
     <label>Duration<select value={duration} onChange={event => setDuration(Number(event.target.value))}>
-      {[6, 10, 15, 20, 30].map(value => <option key={value} value={value}>{value} seconds</option>)}
+      {choices.map(value => <option key={value} value={value}>{value} seconds</option>)}
     </select></label>
     {report && <label>Clip start · {start.toFixed(1)} s<input type="range" min={0} max={maxStart} step={0.1} value={start} onChange={event => setManualStart(Number(event.target.value))}/></label>}
     {report && <button type="button" onClick={() => setManualStart(null)}>Use suggested clip</button>}
