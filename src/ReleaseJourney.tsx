@@ -8,7 +8,7 @@ const stages: Record<JourneyStep, {hash: string; label: string; title: string; q
   project: {hash: 'release-projects', label: 'Project', title: 'Your release', question: 'Which track are you working on?', lead: 'Open a saved project or add an audio file to start a new release.'},
   track: {hash: 'track', label: 'Track and clip', title: 'Choose a clip', question: 'Which few seconds capture the sound of your track?', lead: 'Preview the suggested clips, adjust the start and end, and check the genre and tempo.'},
   direction: {hash: 'promotion-path', label: 'Promotion goal', title: 'Choose your promotion path', question: 'Who do you want to reach with this track?', lead: 'You can come back and change your goal. Your work on either path stays with the project.'},
-  outreach: {hash: 'outreach', label: 'Submissions', title: 'Pitch to labels and playlists', question: 'Who is accepting music like yours?', lead: 'Check the submission guidelines, add a target to your shortlist, and draft a pitch.'},
+  outreach: {hash: 'outreach', label: 'Outreach', title: 'Find labels, playlists and DJs', question: 'Who is a good fit for your track?', lead: 'Search by style, check the source and contact route, then draft a pitch or a short Instagram message.'},
   campaign: {hash: 'campaign', label: 'Campaign', title: 'Plan your ad campaign', question: 'What should listeners do after watching the clip?', lead: 'Choose a channel, goal and budget. The plan gives you two opening hooks to compare.'},
   video: {hash: 'video-studio', label: 'Video', title: 'Make a vertical video', question: 'What will catch a listener’s attention in the first few seconds?', lead: 'Use your selected clip or an ad variant. Artuper renders the preview in this browser.'},
   review: {hash: 'release-review', label: 'Review', title: 'Review your release', question: 'What’s ready, and what still needs work?', lead: 'Check your materials and save any changes so you can pick up where you left off.'},
@@ -37,7 +37,7 @@ export function journeyPath(direction: Direction | undefined, current: JourneySt
 }
 
 const directions = [
-  {id: 'outreach', title: 'Labels and playlists', body: 'Find submission links, draft pitches, and track your shortlist.', mark: '↗'},
+  {id: 'outreach', title: 'Labels, playlists and DJs', body: 'Find submission links and DJ profiles, draft messages, and track your shortlist.', mark: '↗'},
   {id: 'ads', title: 'Ads and video', body: 'Plan a two-variant ad test and make a vertical clip with your music.', mark: '▶'},
   {id: 'both', title: 'Both paths', body: 'Prepare submissions, an ad campaign, and a video for this release.', mark: '＋'},
 ] as const;

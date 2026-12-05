@@ -1,9 +1,10 @@
 import {useEffect, useState} from 'react';
 import {trackFingerprint} from './trackIdentity';
+import OutreachDiscovery, {routeLabel} from './OutreachDiscovery';
+import {editorialPitch, instagramHandle, outreachDirectory, type DirectoryEntry, type OutreachKind, type OutreachRoute} from './outreachDirectory';
 
 const stages = ['To check', 'Ready', 'Submitted', 'Replied', 'Passed'] as const;
 type Stage = typeof stages[number];
-type Kind = 'Label' | 'Playlist';
 
 const stageLabel: Record<Stage, string> = {
   'To check': 'To review',
@@ -12,52 +13,21 @@ const stageLabel: Record<Stage, string> = {
   Replied: 'Reply received',
   Passed: 'Skipped',
 };
-const kindLabel: Record<Kind, string> = {Label: 'Label', Playlist: 'Playlist'};
+const kindLabel: Record<OutreachKind, string> = {Label: 'Label', Playlist: 'Playlist', DJ: 'DJ'};
 
 type Target = {
   id: string;
   name: string;
-  kind: Kind;
+  kind: OutreachKind;
   url: string;
   stage: Stage;
   notes: string;
+  route?: OutreachRoute;
+  draft?: string;
 };
-
-type Source = {
-  name: string;
-  kind: Kind;
-  url: string;
-  evidence: string;
-  guidance: string;
-};
-
-const spotify: Source = {
-  name: 'Spotify editorial pitch',
-  kind: 'Playlist',
-  url: 'https://artists.spotify.com/',
-  evidence: 'https://support.spotify.com/us/artists/article/pitching-music-and-videos-to-playlist-editors/',
-  guidance: 'Once your distributor delivers the release, go to Music → Upcoming and select an unreleased track. Pitch at least seven days before release for your track to appear in your followers’ Release Radar.',
-};
-
-const progressiveBreaksLabels: Source[] = [
-  {
-    name: 'Morphosis Records',
-    kind: 'Label',
-    url: 'https://www.morphosisrecords.com/',
-    evidence: 'https://morphosis.bandcamp.com/album/dreams',
-    guidance: 'The label is looking for unreleased melodic progressive breaks. In the Demos section, share a private SoundCloud link or upload a 320 kbps MP3 using the form. Include a short bio and your contact details.',
-  },
-  {
-    name: 'Pro B Tech Music',
-    kind: 'Label',
-    url: 'https://probtechmusic.com/ar-and-demos/',
-    evidence: 'https://inflyteapp.com/r/ihl196',
-    guidance: 'Progressive breaks is one of the label’s styles. Prepare a private listening link and briefly explain why your track fits the catalog. Check the latest instructions in the submission form.',
-  },
-];
 
 function displayName(name: string) {
-  return name === spotify.name ? 'Spotify editorial playlists' : name;
+  return name === editorialPitch.name ? 'Spotify editorial playlists' : name;
 }
 
 function webUrl(value: string) {
@@ -75,7 +45,7 @@ function readTargets(prefix: string): Target[] {
     try {
       const data: Target = JSON.parse(localStorage.getItem(key) ?? '');
       const url = webUrl(data.url);
-      if (!data.name?.trim() || (data.kind !== 'Label' && data.kind !== 'Playlist') || !stages.includes(data.stage) || !url) return [];
+      if (!data.name?.trim() || !Object.hasOwn(kindLabel, data.kind) || !stages.includes(data.stage) || !url) return [];
       return [{...data, id: key.slice(prefix.length), url}];
     } catch {
       return [];
@@ -94,6 +64,13 @@ function makePitch(target: Target, title: string, artist: string, style: string,
   const cue = clip ? ' Start at ' + timestamp(clip.start) + ' for a short preview.' : '';
   const link = listening ? '\nListen: ' + listening : '';
   const release = '“' + title + '”' + credit + sound + '.';
+  if (target.kind === 'DJ') {
+    const intro = artist ? 'I’m ' + artist + '. ' : '';
+    const genre = style ? style + ' ' : '';
+    const listen = listening ? '\n' + listening + (clip ? ' · preview from ' + timestamp(clip.start) : '') : '';
+    return 'Hi ' + target.name + ', [mention a set or track you actually listened to]. ' + intro +
+      'I have a new ' + genre + 'track, “' + title + '”. Would it fit one of your upcoming sets?' + listen;
+  }
   return target.kind === 'Label'
     ? 'Hi ' + target.name + ' team,\n\nI’d like to share ' + release + cue + link + '\n\nThanks for listening.' + (artist ? '\n' + artist : '')
     : 'I’d like to share ' + release + cue + link + '\n\nThanks for considering it.';
@@ -108,7 +85,8 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
   const [prefix, setPrefix] = useState('');
   const [ready, setReady] = useState(false);
   const [targets, setTargets] = useState<Target[]>([]);
-  const [kind, setKind] = useState<Kind>('Label');
+  const [category, setCategory] = useState<OutreachKind>('Label');
+  const [kind, setKind] = useState<OutreachKind>('Label');
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [listening, setListening] = useState('');
@@ -119,8 +97,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
   const cleanName = file.name.replace(/\.[^.]+$/, '');
   const title = cleanName.replace(/^.+?\s+[-–—]\s+/, '') || cleanName;
   const styleTerm = style?.trim() ?? '';
-  const sources = [...(/progressive[ -]+break/i.test(styleTerm) ? progressiveBreaksLabels : []), spotify];
-  const catalogue = 'https://www.discogs.com/search/?type=release' + (styleTerm ? '&style=' + encodeURIComponent(styleTerm) : '');
+  const visibleTargets = targets.filter(target => target.kind === category);
 
   useEffect(() => {
     let active = true;
@@ -163,7 +140,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
     }
   }
 
-  function addTarget(draft: Pick<Target, 'name' | 'url' | 'kind' | 'notes'>) {
+  function addTarget(draft: Pick<Target, 'name' | 'url' | 'kind' | 'notes' | 'route'>) {
     const validUrl = webUrl(draft.url);
     if (!draft.name.trim() || !validUrl || !ready) {
       setStatus('Enter a name and a valid link.');
@@ -201,29 +178,16 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
   }
 
   return <section className="release-outreach" aria-labelledby="outreach">
-    <h2 id="outreach">Labels and playlists</h2>
+    <h2 id="outreach">Outreach directory</h2>
     <p>{title}{styleTerm ? ' · ' + styleTerm : ''}</p>
-    <h3>Verified submission links</h3>
-    <p>Add a contact to your list, then draft your pitch. Submit it using the official form.</p>
-    <small>Links checked on 5 December 2026.</small>
-    <div className="studio-item-grid studio-item-grid--sources">
-      {sources.map(source => {
-        const included = targets.some(target => target.name === source.name && target.url === source.url);
-        const addLabel = included ? 'On your list' : 'Add to list';
-        return <article key={source.name} className={'studio-item-card studio-item-card--source' + (included ? ' studio-item-card--active' : '')}>
-          <h4>{displayName(source.name)}</h4>
-          <p>{source.guidance}</p>
-          <p><a href={source.url} target="_blank" rel="noreferrer">{source.kind === 'Label' ? 'Official demo submission guidelines' : 'Open Spotify for Artists'}</a> · <a href={source.evidence} target="_blank" rel="noreferrer">{source.kind === 'Label' ? 'Label catalog or profile' : 'Spotify pitching guide'}</a></p>
-          <button type="button" className="workspace-button-secondary" aria-label={addLabel + ': ' + displayName(source.name)} disabled={!ready || included} onClick={() =>
-            addTarget({name: source.name, kind: source.kind, url: source.url, notes: source.guidance})}>{addLabel}</button>
-        </article>;
-      })}
-    </div>
-    <details>
-      <summary>Where can I find more contacts?</summary>
-      <p><a href={catalogue} target="_blank" rel="noreferrer">Browse releases{styleTerm ? ' in ' + styleTerm : ''} on Discogs</a> to see which labels release similar music. Check each label’s website for submission guidelines.</p>
-      <p><a href="https://play.soundplate.com/" target="_blank" rel="noreferrer">Find independent playlist submissions on Soundplate</a>. Before connecting your Spotify account, <a href="https://soundplate.com/unlock-codes-on-soundplate/" target="_blank" rel="noreferrer">check the submission and follow policies</a>.</p>
-    </details>
+    <OutreachDiscovery kind={category} style={styleTerm} ready={ready} onKind={value => {
+      setCategory(value);
+      setKind(value);
+      setStatus('');
+    }} hasContact={(entry: DirectoryEntry) => targets.some(target => target.name === entry.name && target.kind === entry.kind && target.url === webUrl(entry.url))}
+      onAdd={entry => addTarget({
+        name: entry.name, kind: entry.kind, url: entry.url, route: entry.route, notes: entry.guidance,
+      })}/>
     <details>
       <summary>Add your own contact</summary>
       <form onSubmit={event => {
@@ -231,45 +195,54 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
         if (addTarget({name, url, kind, notes: ''})) {
           setName('');
           setUrl('');
+          setCategory(kind);
         }
       }}>
-        <label>Contact type<select value={kind} onChange={event => setKind(event.target.value as Kind)}>
-          <option value="Label">{kindLabel.Label}</option><option value="Playlist">{kindLabel.Playlist}</option>
+        <label>Contact type<select value={kind} onChange={event => setKind(event.target.value as OutreachKind)}>
+          <option value="Label">{kindLabel.Label}</option><option value="Playlist">{kindLabel.Playlist}</option><option value="DJ">{kindLabel.DJ}</option>
         </select></label>
         <label>Name<input value={name} onChange={event => setName(event.target.value)} required maxLength={120}/></label>
-        <label>Submission or contact link<input type="url" value={url} onChange={event => setUrl(event.target.value)} required maxLength={2000}/></label>
+        <label>{kind === 'DJ' ? 'Instagram profile or contact link' : 'Submission or contact link'}<input type="url" value={url} onChange={event => setUrl(event.target.value)} required maxLength={2000}/></label>
         <button type="submit" className="workspace-button-primary" disabled={!ready}>Add contact</button>
       </form>
     </details>
     <h3>Your outreach list</h3>
-    {!ready ? <p>Loading your saved list…</p> : targets.length === 0 && <p>Add a contact to draft your first pitch.</p>}
-    {targets.length > 0 && <>
+    {!ready ? <p>Loading your saved list…</p> : visibleTargets.length === 0 && <p>Add a {kindLabel[category].toLowerCase()} to start this list.</p>}
+    {visibleTargets.length > 0 && <>
       <label>Listening link<input type="url" value={listening} onChange={event => setListening(event.target.value)} placeholder="Private listening link or release link" /></label>
       <div className="studio-item-grid studio-item-grid--targets">
-      {targets.map(target => <article key={target.id} className={'outreach-target studio-item-card studio-item-card--target'
+      {visibleTargets.map(target => {
+      const handle = target.kind === 'DJ' ? instagramHandle(target.url) : '';
+      const route = target.route ?? outreachDirectory.find(entry => entry.kind === target.kind && entry.name === target.name && webUrl(entry.url) === target.url)?.route;
+      return <article key={target.id} className={'outreach-target studio-item-card studio-item-card--target'
         + (editing?.id === target.id || pitch?.id === target.id ? ' studio-item-card--active' : '')}>
         <h4>{displayName(target.name)}</h4>
-        <p>{kindLabel[target.kind]} · <a href={target.url} target="_blank" rel="noreferrer">Open submission link</a></p>
+        <p>{kindLabel[target.kind]} · {route && routeLabel(route, target.kind) + ' · '}<a href={target.url} target="_blank" rel="noreferrer">{route === 'research' ? 'Open research link' : handle ? 'View Instagram profile' : 'Open contact link'}</a></p>
         <label>Status · {displayName(target.name)}<select value={target.stage} onChange={event => writeTarget({...target, stage: event.target.value as Stage})}>
           {stages.map(stage => <option key={stage} value={stage}>{stageLabel[stage]}</option>)}
         </select></label>
         {target.notes && <p>{target.notes}</p>}
-        <button type="button" className="workspace-button-primary" aria-label={'Draft pitch for ' + displayName(target.name)} onClick={() => {
+        {route === 'research' && <p><small>Add a confirmed contact link before preparing a pitch.</small></p>}
+        {route !== 'research' && <button type="button" className="workspace-button-primary" aria-label={(target.kind === 'DJ' ? 'Draft DM for ' : 'Draft pitch for ') + displayName(target.name)} onClick={() => {
           const stream = webUrl(listening);
           if (listening.trim() && !stream) { setStatus('Enter a valid listening link or leave this field blank.'); return; }
-          setPitch({id: target.id, text: makePitch(target, title, artist.trim(), styleTerm, stream, clip)});
+          setPitch({id: target.id, text: target.draft ?? makePitch(target, title, artist.trim(), styleTerm, stream, clip)});
           setStatus('');
-        }}>Draft pitch</button>
+        }}>{target.kind === 'DJ' ? 'Draft Instagram DM' : 'Draft pitch'}</button>}
         {pitch?.id === target.id && <>
-          <label>Pitch draft<textarea rows={5} value={pitch.text} onChange={event => setPitch({id: target.id, text: event.target.value})}/></label>
+          {target.kind === 'DJ' && <small>Replace the bracketed line with a genuine reference. Paste the message in Instagram yourself.</small>}
+          <label>{target.kind === 'DJ' ? 'DM draft' : 'Pitch draft'}<textarea rows={5} value={pitch.text} onChange={event => setPitch({id: target.id, text: event.target.value})}/></label>
           <button type="button" className="workspace-button-secondary" onClick={() => void copyDraft()}>Copy draft</button>
+          <button type="button" className="workspace-button-secondary" disabled={!pitch.text.trim() || pitch.text === target.draft}
+            onClick={() => writeTarget({...target, draft: pitch.text})}>Save draft</button>
+          {handle && <a href={'https://ig.me/m/' + handle} target="_blank" rel="noreferrer">Open Instagram DM</a>}
         </>}
         <button type="button" className="workspace-button-secondary" aria-label={'Edit contact details: ' + displayName(target.name)} onClick={() => setEditing({...target})}>Edit contact details</button>
         {editing?.id === target.id && <form onSubmit={event => {
           event.preventDefault();
           const validUrl = webUrl(editing.url);
           if (!validUrl) { setStatus('Enter a valid link.'); return; }
-          writeTarget({...editing, name: editing.name.trim(), url: validUrl, stage: target.stage});
+          writeTarget({...editing, name: editing.name.trim(), url: validUrl, stage: target.stage, route: validUrl === target.url ? editing.route : undefined});
           setEditing(null);
         }}>
           <label>Contact name<input required value={editing.name} maxLength={120} onChange={event => setEditing({...editing, name: event.target.value})}/></label>
@@ -281,7 +254,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
             <button type="button" className="workspace-button-secondary" onClick={() => removeTarget(target)}>Remove from list</button>
           </div>
         </form>}
-      </article>)}
+      </article>})}
       </div>
     </>}
     {status && <p role="status">{status}</p>}
