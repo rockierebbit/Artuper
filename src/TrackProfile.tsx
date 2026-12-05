@@ -1,13 +1,7 @@
 import {useEffect, useState} from 'react';
+import {trackFingerprint} from './trackIdentity';
 
 export type TrackCorrections = {style: string; bpm: number | null};
-
-async function storageKey(file: File) {
-  if (!crypto.subtle || file.size > 100 * 1024 * 1024) return '';
-  const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  const identity = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
-  return 'artuper.track-profile.' + identity;
-}
 
 function readCorrections(key: string): TrackCorrections | null {
   if (!key) return null;
@@ -34,7 +28,8 @@ export default function TrackProfileEditor({file, onChange}: {
     let active = true;
     async function restore() {
       try {
-        const identity = await storageKey(file);
+        const fingerprint = await trackFingerprint(file);
+        const identity = fingerprint ? 'artuper.track-profile.' + fingerprint : '';
         if (!active) return;
         const value = readCorrections(identity);
         setKey(identity);
