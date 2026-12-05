@@ -449,7 +449,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
       setClip(previous => previous && previous.end <= result.duration ? previous : result.profile.clips[0] ?? null);
       setSpectrum(await createSpectrogram(file).catch(() => ''));
       if (localModel) {
-        setTagStatus('Rozpoznawanie stylu utworu…');
+        setTagStatus('Identifying your track’s style…');
         try {
           const response = await fetch('/analyze', {method: 'POST', body: file, headers: {'Content-Type': 'application/octet-stream'}});
           const styles = await response.text();
@@ -460,22 +460,22 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
           setTagStatus(error instanceof Error ? error.message : 'Local analysis unavailable.');
         }
       } else if (corrections?.style) {
-        setTagStatus('W kampanii użyjemy potwierdzonego stylu.');
+        setTagStatus('Your campaign will use the confirmed style.');
       } else if (result.rmsDb < -60 || result.duration < 1) {
-        setTagStatus('Nagranie jest za ciche lub za krótkie, by zaproponować gatunek.');
+        setTagStatus('This audio is too quiet or too short to suggest a genre.');
       } else {
-        setTagStatus('Trwa rozpoznawanie gatunku i nastroju. Pierwsze uruchomienie pobiera model.');
+        setTagStatus('Identifying genre and mood. The first run downloads the model.');
         try {
           setTags(await classifyMusic(file));
           setTagStatus('');
         } catch (error) {
           classifier = undefined;
           console.error('Artuper genre analysis failed', error);
-          setTagStatus('Nie udało się rozpoznać gatunku. Możesz powtórzyć analizę.');
+          setTagStatus('Could not identify a genre. You can run the analysis again.');
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Nie udało się odczytać nagrania. Spróbuj pliku WAV lub MP3.');
+      setError(e instanceof Error ? e.message : 'Could not read the audio file. Try a WAV or MP3.');
     } finally {
       setBusy(false);
     }
@@ -496,7 +496,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
     stopAt.current = clip.end;
     void audio.play().catch(() => {
       stopAt.current = null;
-      setError('Nie udało się odtworzyć fragmentu. Użyj odtwarzacza.');
+      setError('Could not play the clip. Try using the audio player.');
     });
   }
 
@@ -521,7 +521,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30000);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Nie udało się zapisać fragmentu.');
+      setError(error instanceof Error ? error.message : 'Could not save the clip.');
     } finally {
       setExporting(false);
     }
@@ -545,15 +545,15 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
   return (
     <div>
       <button className={report ? undefined : 'workspace-button-primary'} disabled={busy} onClick={run}>
-        {busy ? 'Trwa analiza…' : report ? 'Powtórz analizę' : 'Przeanalizuj utwór'}
+        {busy ? 'Analysing track…' : report ? 'Run analysis again' : 'Analyse track'}
       </button>
       {error && <p role="alert">{error}</p>}
       {report && <div>
-        <h3>Odsłuchaj proponowane fragmenty</h3>
-        <p>Wybierz próbkę blisko najbardziej charakterystycznego momentu, np. wejścia basu lub dropu. Ustaw granice suwakami albo przeciągnij zaznaczenie.</p>
-        {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Pokaż przebieg fali' : 'Pokaż spektrogram'}</button>}
-        {spectrum && showSpectrum && <small>Jasne obszary pokazują silniejsze częstotliwości. Kliknij wykres, aby przejść do wybranego momentu.</small>}
-        <svg className="studio-waveform" viewBox="0 0 384 80" width="100%" role="img" aria-label={spectrum && showSpectrum ? 'Spektrogram z zaznaczeniem klipu i pozycją odtwarzania' : 'Przebieg fali z zaznaczeniem klipu i pozycją odtwarzania'} onClick={event => {
+        <h3>Preview the suggested clips</h3>
+        <p>Choose a clip near a memorable moment, such as a bass entry or drop. Drag the selection to move it, or use the sliders to set its start and end.</p>
+        {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Show waveform' : 'Show spectrogram'}</button>}
+        {spectrum && showSpectrum && <small>Brighter areas show stronger frequencies. Click the plot to jump to that point in the track.</small>}
+        <svg className="studio-waveform" viewBox="0 0 384 80" width="100%" role="img" aria-label={spectrum && showSpectrum ? 'Spectrogram with clip selection and playback position' : 'Waveform with clip selection and playback position'} onClick={event => {
           const bounds = event.currentTarget.getBoundingClientRect();
           seek(duration * Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)));
         }}>
@@ -593,48 +593,48 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
         </svg>
         <div style={{display: 'flex', justifyContent: 'space-between'}}><small>0:00</small><small>{timestamp(duration / 2)}</small><small>{timestamp(duration)}</small></div>
         <audio ref={player} src={url} controls onTimeUpdate={updatePosition} />
-        <div className="workflow-clip-options" aria-label="Proponowane fragmenty">{report.profile.clips.map(candidate => <button key={candidate.start}
+        <div className="workflow-clip-options" aria-label="Suggested clips">{report.profile.clips.map(candidate => <button key={candidate.start}
           aria-pressed={candidate.start === clip?.start && candidate.end === clip?.end} onClick={() => {
           setClip(candidate);
           player.current?.pause();
           seek(candidate.start);
         }}>{timestamp(candidate.start)}–{timestamp(candidate.end)}</button>)}</div>
         {clip && <div>
-          <label>Początek · {timestamp(clip.start)}<input type="range" min={0} max={clip.end - 0.5} step="any" value={clip.start} onChange={event => {
+          <label>Start · {timestamp(clip.start)}<input type="range" min={0} max={clip.end - 0.5} step="any" value={clip.start} onChange={event => {
             const time = Number(event.target.value);
             setClip({...clip, start: time});
             player.current?.pause();
             seek(time);
           }} /></label>
-          <label>Koniec · {timestamp(clip.end)}<input type="range" min={clip.start + 0.5} max={duration} step="any" value={clip.end} onChange={event => {
+          <label>End · {timestamp(clip.end)}<input type="range" min={clip.start + 0.5} max={duration} step="any" value={clip.end} onChange={event => {
             setClip({...clip, end: Number(event.target.value)});
             player.current?.pause();
             stopAt.current = null;
           }} /></label>
-          <button onClick={playClip}>Odtwórz wybrany klip</button>
-          <button type="button" disabled={exporting} onClick={downloadClip}>{exporting ? 'Przygotowywanie WAV…' : 'Pobierz wybrany klip (WAV)'}</button>
+          <button onClick={playClip}>Play selected clip</button>
+          <button type="button" disabled={exporting} onClick={downloadClip}>{exporting ? 'Preparing WAV…' : 'Download selected clip (WAV)'}</button>
         </div>}
-        <h3>Profil utworu</h3>
+        <h3>Track profile</h3>
         <dl>
-          <dt>Tempo</dt><dd>{corrections?.bpm != null ? corrections.bpm + ' BPM (potwierdzone)' : tempo === null ? 'Niepewne' : tempo + ' BPM (szacunkowe)'}</dd>
-          {corrections?.style && <><dt>Potwierdzony styl</dt><dd>{corrections.style}</dd></>}
-          {localModel ? <><dt>Style według Discogs‑EffNet</dt><dd><pre style={{whiteSpace: 'pre-wrap'}}>{discogs || '—'}</pre></dd></> : <>
-          <dt>Przewidywany gatunek</dt><dd>{tags?.genre ?? '—'}</dd>
-          <dt>Przewidywany podgatunek</dt><dd>{tags?.style ?? '—'}</dd>
-          <dt>Przewidywany nastrój</dt><dd>{tags?.mood ?? '—'}</dd>
+          <dt>Tempo</dt><dd>{corrections?.bpm != null ? corrections.bpm + ' BPM (confirmed)' : tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)'}</dd>
+          {corrections?.style && <><dt>Confirmed style</dt><dd>{corrections.style}</dd></>}
+          {localModel ? <><dt>Styles suggested by Discogs‑EffNet</dt><dd><pre style={{whiteSpace: 'pre-wrap'}}>{discogs || '—'}</pre></dd></> : <>
+          <dt>Suggested genre</dt><dd>{tags?.genre ?? '—'}</dd>
+          <dt>Suggested subgenre</dt><dd>{tags?.style ?? '—'}</dd>
+          <dt>Suggested mood</dt><dd>{tags?.mood ?? '—'}</dd>
           <dt>Similar artists</dt><dd>Reference catalogue unavailable</dd></>}
         </dl>
         {tagStatus && <p role="status">{tagStatus}</p>}
         <details>
-          <summary>Szczegóły analizy</summary>
+          <summary>Analysis details</summary>
           <dl>
-            <dt>Długość</dt><dd>{timestamp(duration)}</dd>
-            <dt>Szacowana tonacja</dt><dd>{report.profile.key ?? 'Niepewne'}</dd>
-            <dt>Zgodność rytmu</dt><dd>{Math.round(report.confidence * 100)}%</dd>
-            <dt>Poziom średni i szczytowy</dt><dd>{report.rmsDb.toFixed(1)} / {report.peakDb.toFixed(1)} dBFS</dd>
-            <dt>Zmienność poziomu</dt><dd>{report.dynamicRange.toFixed(1)} dB</dd>
-            <dt>Orientacyjny balans pasm</dt><dd>{['Low', 'Mid', 'High'].map((name, i) => <div key={name}>{name} · {report.bands[i].toFixed(0)}%</div>)}</dd>
-            <dt>Plik audio</dt><dd>{report.sampleRate} Hz · {report.channels} channels</dd>
+            <dt>Duration</dt><dd>{timestamp(duration)}</dd>
+            <dt>Estimated key</dt><dd>{report.profile.key ?? 'Uncertain'}</dd>
+            <dt>Beat correlation</dt><dd>{Math.round(report.confidence * 100)}%</dd>
+            <dt>Average and peak levels</dt><dd>{report.rmsDb.toFixed(1)} / {report.peakDb.toFixed(1)} dBFS</dd>
+            <dt>Level variation</dt><dd>{report.dynamicRange.toFixed(1)} dB</dd>
+            <dt>Approximate frequency balance</dt><dd>{['Low', 'Mid', 'High'].map((name, i) => <div key={name}>{name} · {report.bands[i].toFixed(0)}%</div>)}</dd>
+            <dt>Audio file</dt><dd>{report.sampleRate} Hz · {report.channels} channels</dd>
           </dl>
         </details>
       </div>}
@@ -683,7 +683,7 @@ function RememberAudio({track, allowRemember}: {track: File | null; allowRemembe
       if (!active || !file) return;
       setSaved(file);
     }).catch(() => {
-      if (active) setStatus('Nie udało się odczytać zapamiętanego nagrania.');
+      if (active) setStatus('Could not restore the remembered audio file.');
     }).finally(() => {
       if (active) setBusy(false);
     });
@@ -695,17 +695,17 @@ function RememberAudio({track, allowRemember}: {track: File | null; allowRemembe
     try {
       await savedAudio('readwrite', file);
       setSaved(file);
-      setStatus(file ? 'Nagranie zapamiętane w tej przeglądarce.' : 'Usunięto zapamiętaną kopię nagrania.');
+      setStatus(file ? 'Audio file remembered in this browser.' : 'Remembered audio file removed.');
     } catch {
-      setStatus('Nie udało się zapisać zmiany w przeglądarce.');
+      setStatus('Could not update browser storage.');
     } finally {
       setBusy(false);
     }
   }
 
   return <>
-    {allowRemember && track && track !== saved && <button type="button" disabled={busy} onClick={() => void save(track)}>Zapamiętaj ten plik w przeglądarce</button>}
-    {saved && <button type="button" disabled={busy} onClick={() => void save(null)}>Usuń zapamiętaną kopię</button>}
+    {allowRemember && track && track !== saved && <button type="button" disabled={busy} onClick={() => void save(track)}>Remember this audio file</button>}
+    {saved && <button type="button" disabled={busy} onClick={() => void save(null)}>Remove remembered copy</button>}
     {status && <small role="status">{status}</small>}
   </>;
 }
@@ -765,32 +765,32 @@ function App() {
   }
 
   const trackSummary = (clipTime || tempo || corrections?.style) && <dl className="workflow-summary">
-    {corrections?.style && <div className="workflow-stat"><dt>Styl</dt><dd>{corrections.style}</dd></div>}
+    {corrections?.style && <div className="workflow-stat"><dt>Style</dt><dd>{corrections.style}</dd></div>}
     {tempo && <div className="workflow-stat"><dt>Tempo</dt><dd>{tempo} BPM</dd></div>}
-    {clipTime && <div className="workflow-stat"><dt>Fragment</dt><dd>{clipTime}</dd></div>}
+    {clipTime && <div className="workflow-stat"><dt>Clip</dt><dd>{clipTime}</dd></div>}
   </dl>;
 
   return <ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
     busy={busy} title={title} completed={{project: project !== null, track: selectedClip !== null, direction: Boolean(direction), campaign: draft && canDraft}}
     onStep={go} saveAction={track && step !== 'project' && <>
-      <button type="button" className="workspace-button-secondary" disabled={!dirty || busy} onClick={() => void save()}>{dirty ? 'Zapisz wydanie' : 'Wydanie zapisane'}</button>
+      <button type="button" className="workspace-button-secondary" disabled={!dirty || busy} onClick={() => void save()}>{dirty ? 'Save release' : 'Release saved'}</button>
       {status && <small role="status">{status}</small>}
     </>}>
     <div className="workflow-page" hidden={step !== 'project'}>
-      <section aria-label="Plik i artysta">
-        <h2>Plik i artysta</h2>
-        <label>Artysta<input value={artist} onChange={event => updateSettings({artist: event.target.value})} placeholder="Nazwa artysty"/></label>
-        {project ? <p>Plik jest już w projekcie. Dla innego utworu rozpocznij nowy projekt.</p>
-          : <label>Utwór (WAV lub MP3)<input key={revision} type="file" accept="audio/*,.wav,.mp3,.flac" disabled={busy}
+      <section aria-label="Audio file and artist">
+        <h2>Audio file and artist</h2>
+        <label>Artist<input value={artist} onChange={event => updateSettings({artist: event.target.value})} placeholder="Artist name"/></label>
+        {project ? <p>This project already has an audio file. Start a new project for another track.</p>
+          : <label>Track (WAV or MP3)<input key={revision} type="file" accept="audio/*,.wav,.mp3,.flac" disabled={busy}
             onChange={event => {
               setRequestedStep('project');
               if (location.hash !== hashForStep('project')) history.replaceState(null, '', hashForStep('project'));
               selectTrack(event.target.files?.[0] ?? null);
             }}/></label>}
         {track && <p><strong>{track.name}</strong> · {(track.size / 1048576).toFixed(1)} MB</p>}
-        <small>Plik jest przetwarzany na tym urządzeniu.</small>
-        <details><summary>Kopia nagrania w przeglądarce</summary>
-          <p>Zapisz całe wydanie w panelu poniżej, aby zachować nagranie wraz z ustawieniami.</p>
+        <small>Your audio is processed on this device.</small>
+        <details><summary>Remembered audio file</summary>
+          <p>Save the release below to keep the audio together with your project settings.</p>
           <RememberAudio track={track} allowRemember={!project}/>
         </details>
       </section>
@@ -805,7 +805,7 @@ function App() {
         <AudioAnalysis key={'analysis-' + revision} file={track} onSelection={onSelection} onAnalysis={onAnalysis}
           initialReport={analysis} initialClip={selectedClip} corrections={corrections} active={step === 'track'}/>
         <details open={showProfileEditor} onToggle={event => setShowProfileEditor(event.currentTarget.open)}>
-          <summary>Sprawdź lub popraw gatunek i BPM</summary>
+          <summary>Check or edit genre and BPM</summary>
           <TrackProfileEditor key={'profile-' + revision} file={track} onChange={onProfile}/>
         </details>
       </>}
@@ -818,26 +818,26 @@ function App() {
 
     <div className="workflow-page" hidden={step !== 'outreach'}>
       {track && <>
-        {!corrections?.style && <p>Żeby zobaczyć trafniejsze propozycje, <button type="button" onClick={showEditor}>potwierdź gatunek utworu</button>.</p>}
+        {!corrections?.style && <p>For more relevant suggestions, <button type="button" onClick={showEditor}>confirm the track’s genre</button>.</p>}
         <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style} clip={selectedClip}/>
       </>}
     </div>
 
     <div className="workflow-page" hidden={step !== 'campaign'}>
-      <section aria-label="Ustawienia reklamy">
-        <h2>Gdzie chcesz pokazać reklamę?</h2>
-        <label>Kanał<select value={channel} onChange={event => updateSettings({channel: event.target.value as typeof channel})}>
+      <section aria-label="Ad settings">
+        <h2>Where will your ad run?</h2>
+        <label>Channel<select value={channel} onChange={event => updateSettings({channel: event.target.value as typeof channel})}>
           <option value="Meta">Instagram Reels / Stories (Meta)</option><option value="YouTube">YouTube Shorts</option>
         </select></label>
-        <label>Łączny budżet (PLN)<input type="number" min="0" max="100000" value={budget} onChange={event => updateSettings({budget: event.target.value})}/></label>
-        <small>Możesz zacząć od 0 PLN, żeby przygotować same materiały.</small>
-        {track && !artist.trim() && <p>Najpierw <button type="button" onClick={() => go('project')}>uzupełnij nazwę artysty w projekcie</button>.</p>}
-        {!(draft && canDraft) && <div><button type="button" className="workspace-button-primary" disabled={!canDraft} onClick={() => updateSettings({draft: true})}>Przygotuj plan kampanii</button></div>}
+        <label>Total budget (PLN)<input type="number" min="0" max="100000" value={budget} onChange={event => updateSettings({budget: event.target.value})}/></label>
+        <small>Set a budget of PLN 0 if you’re just preparing materials.</small>
+        {track && !artist.trim() && <p>Before you continue, <button type="button" onClick={() => go('project')}>add the artist’s name to the project</button>.</p>}
+        {!(draft && canDraft) && <div><button type="button" className="workspace-button-primary" disabled={!canDraft} onClick={() => updateSettings({draft: true})}>Build campaign plan</button></div>}
         {draft && canDraft && track && <>
           <CampaignPlan key={'campaign-' + revision} artist={artist.trim()} filename={track.name} channel={channel} budget={campaignBudget} clip={selectedClip}
             style={corrections?.style} bpm={tempo} bpmConfirmed={corrections?.bpm != null}
             settings={campaign} onSettingsChange={next => updateSettings({campaign: next})} onSelectCreative={loadCreative}/>
-          {location.origin === 'http://127.0.0.1:8765' && <details><summary>Robocze szkice zgłoszeń i reklam</summary>
+          {location.origin === 'http://127.0.0.1:8765' && <details><summary>Draft pitches and ads</summary>
             <CampaignPreview key={'pitch-' + revision} artist={artist.trim()} filename={track.name} channel={channel} clip={selectedClip} style={corrections?.style ?? ''}/>
           </details>}
         </>}
@@ -852,14 +852,14 @@ function App() {
     <div className="workflow-page" hidden={step !== 'review'}>
       {trackSummary}
       <dl className="workflow-review-rows">
-        <div><dt>Wydanie</dt><dd>{title || track?.name || 'Bez tytułu'}</dd></div>
-        <div><dt>Data premiery</dt><dd>{releaseDate ? <time dateTime={releaseDate}>{new Intl.DateTimeFormat('pl-PL', {dateStyle: 'medium', timeZone: 'UTC'}).format(new Date(releaseDate + 'T12:00:00Z'))}</time> : 'Do ustalenia'}</dd></div>
-        <div><dt>Projekt</dt><dd>{dirty ? 'Zmiany do zapisania' : project ? 'Zapisany w przeglądarce' : 'Jeszcze niezapisany'}</dd></div>
-        {path.includes('campaign') && <div><dt>Plan kampanii</dt><dd>{draft && canDraft ? 'Szkic gotowy' : 'Do przygotowania'}</dd></div>}
+        <div><dt>Release</dt><dd>{title || track?.name || 'Untitled'}</dd></div>
+        <div><dt>Release date</dt><dd>{releaseDate ? <time dateTime={releaseDate}>{new Intl.DateTimeFormat('en-GB', {dateStyle: 'medium', timeZone: 'UTC'}).format(new Date(releaseDate + 'T12:00:00Z'))}</time> : 'TBD'}</dd></div>
+        <div><dt>Project</dt><dd>{dirty ? 'Unsaved changes' : project ? 'Saved in this browser' : 'Not yet saved'}</dd></div>
+        {path.includes('campaign') && <div><dt>Campaign plan</dt><dd>{draft && canDraft ? 'Draft ready' : 'To prepare'}</dd></div>}
       </dl>
       <div className="workspace-inline-actions">
-        {path.includes('outreach') && <button type="button" onClick={() => go('outreach')}>Wróć do listy zgłoszeń</button>}
-        {path.includes('video') && <button type="button" onClick={() => go('video')}>Otwórz studio wideo</button>}
+        {path.includes('outreach') && <button type="button" onClick={() => go('outreach')}>Back to submission shortlist</button>}
+        {path.includes('video') && <button type="button" onClick={() => go('video')}>Open Video Studio</button>}
       </div>
     </div>
   </ReleaseJourney>;

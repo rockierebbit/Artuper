@@ -5,13 +5,13 @@ export type Direction = 'outreach' | 'ads' | 'both';
 export type JourneyStep = 'project' | 'track' | 'direction' | 'outreach' | 'campaign' | 'video' | 'review';
 
 const stages: Record<JourneyStep, {hash: string; label: string; title: string; question: string; lead: string}> = {
-  project: {hash: 'release-projects', label: 'Projekt', title: 'Twoje wydanie', question: 'Nad którym utworem pracujemy?', lead: 'Otwórz zapisany projekt albo dodaj plik audio i przygotuj nowe wydanie.'},
-  track: {hash: 'track', label: 'Utwór i klip', title: 'Wybierz fragment', question: 'Które sekundy najlepiej pokazują charakter utworu?', lead: 'Odsłuchaj propozycje, ustaw początek i koniec klipu, a w razie potrzeby popraw gatunek lub tempo.'},
-  direction: {hash: 'promotion-path', label: 'Cel promocji', title: 'Wybierz ścieżkę', question: 'Do kogo chcesz dotrzeć z tym utworem?', lead: 'Możesz wrócić tutaj i zmienić cel. Ustawienia obu ścieżek zostaną w projekcie.'},
-  outreach: {hash: 'outreach', label: 'Zgłoszenia', title: 'Zgłoszenia do labeli i playlist', question: 'Kto faktycznie przyjmuje taki materiał?', lead: 'Najpierw sprawdź zasady zgłoszeń. Potem zapisz cel na liście i przygotuj wiadomość.'},
-  campaign: {hash: 'campaign', label: 'Kampania', title: 'Zaplanuj reklamę', question: 'Co ma zrobić słuchacz po obejrzeniu klipu?', lead: 'Wybierz kanał, cel i budżet. Plan pokaże dwa różne otwarcia reklamy do porównania.'},
-  video: {hash: 'video-studio', label: 'Wideo', title: 'Przygotuj pionowy klip', question: 'Co ma zatrzymać słuchacza w pierwszych sekundach?', lead: 'Użyj fragmentu z analizy albo wariantu z kampanii. Renderujesz podgląd w tej przeglądarce.'},
-  review: {hash: 'release-review', label: 'Podsumowanie', title: 'Podsumowanie wydania', question: 'Co jest gotowe przed kolejnym krokiem?', lead: 'Sprawdź materiały wybranej ścieżki i zapisz zmiany, żeby wrócić do nich później.'},
+  project: {hash: 'release-projects', label: 'Project', title: 'Your release', question: 'Which track are you working on?', lead: 'Open a saved project or add an audio file to start a new release.'},
+  track: {hash: 'track', label: 'Track and clip', title: 'Choose a clip', question: 'Which few seconds capture the sound of your track?', lead: 'Preview the suggested clips, adjust the start and end, and check the genre and tempo.'},
+  direction: {hash: 'promotion-path', label: 'Promotion goal', title: 'Choose your promotion path', question: 'Who do you want to reach with this track?', lead: 'You can come back and change your goal. Your work on either path stays with the project.'},
+  outreach: {hash: 'outreach', label: 'Submissions', title: 'Pitch to labels and playlists', question: 'Who is accepting music like yours?', lead: 'Check the submission guidelines, add a target to your shortlist, and draft a pitch.'},
+  campaign: {hash: 'campaign', label: 'Campaign', title: 'Plan your ad campaign', question: 'What should listeners do after watching the clip?', lead: 'Choose a channel, goal and budget. The plan gives you two opening hooks to compare.'},
+  video: {hash: 'video-studio', label: 'Video', title: 'Make a vertical video', question: 'What will catch a listener’s attention in the first few seconds?', lead: 'Use your selected clip or an ad variant. Artuper renders the preview in this browser.'},
+  review: {hash: 'release-review', label: 'Review', title: 'Review your release', question: 'What’s ready, and what still needs work?', lead: 'Check your materials and save any changes so you can pick up where you left off.'},
 };
 
 const firstSteps: JourneyStep[] = ['project', 'track', 'direction'];
@@ -37,14 +37,14 @@ export function journeyPath(direction: Direction | undefined, current: JourneySt
 }
 
 const directions = [
-  {id: 'outreach', title: 'Labele i playlisty', body: 'Znajdź właściwy formularz, przygotuj pitch i prowadź listę zgłoszeń.', mark: '↗'},
-  {id: 'ads', title: 'Reklama i wideo', body: 'Zaplanuj test dwóch reklam i zmontuj pionowy klip z muzyką.', mark: '▶'},
-  {id: 'both', title: 'Obie ścieżki', body: 'Przejdź od zgłoszeń do planu kampanii i klipu wideo.', mark: '＋'},
+  {id: 'outreach', title: 'Labels and playlists', body: 'Find submission links, draft pitches, and track your shortlist.', mark: '↗'},
+  {id: 'ads', title: 'Ads and video', body: 'Plan a two-variant ad test and make a vertical clip with your music.', mark: '▶'},
+  {id: 'both', title: 'Both paths', body: 'Prepare submissions, an ad campaign, and a video for this release.', mark: '＋'},
 ] as const;
 
 export function PromotionDirection({value, onChange}: {value?: Direction; onChange: (value: Direction) => void}) {
   return <fieldset className="workflow-choices">
-    <legend className="sr-only">Cel promocji</legend>
+    <legend className="sr-only">Promotion goal</legend>
     {directions.map(option => <label key={option.id} className="workflow-choice" data-checked={option.id === value}>
       <input type="radio" name="promotion-direction" value={option.id} checked={option.id === value} onChange={() => onChange(option.id)}/>
       <span className="workflow-choice-icon" aria-hidden="true">{option.mark}</span>
@@ -83,20 +83,20 @@ export default function ReleaseJourney({
   }, [step]);
 
   const cannotContinue = busy || (step === 'project' && !hasTrack) || (step === 'track' && !hasClip) || !next;
-  const nextLabel = next === 'track' ? 'Przejdź do analizy'
-    : next === 'direction' ? 'Wybierz cel promocji'
-    : next === 'outreach' ? 'Przygotuj zgłoszenia'
-    : next === 'campaign' ? 'Zaplanuj kampanię'
-    : next === 'video' ? 'Przejdź do wideo'
-    : 'Zobacz podsumowanie';
+  const nextLabel = next === 'track' ? 'Continue to track analysis'
+    : next === 'direction' ? 'Choose a promotion goal'
+    : next === 'outreach' ? 'Prepare submissions'
+    : next === 'campaign' ? 'Plan your campaign'
+    : next === 'video' ? 'Continue to video'
+    : 'Review your release';
 
   return <main className="workspace">
     <header className="workspace-header">
-      <button type="button" className="workspace-brand" onClick={() => onStep('project')} aria-label="Artuper, wróć do projektu">artuper<span>.</span></button>
-      <span className="workspace-title">{title || 'Studio wydawnicze'}</span>
+      <button type="button" className="workspace-brand" onClick={() => onStep('project')} aria-label="Artuper, back to your project">artuper<span>.</span></button>
+      <span className="workspace-title">{title || 'Release studio'}</span>
       {saveAction && <div className="workspace-actions">{saveAction}</div>}
     </header>
-    <nav className="workflow-nav" aria-label="Etapy przygotowania wydania">
+    <nav className="workflow-nav" aria-label="Release workflow">
       <ol className="workflow-steps">
         {path.map((item, index) => <li key={item}>
           <button type="button" className="workflow-step" aria-current={item === step ? 'step' : undefined}
@@ -104,15 +104,15 @@ export default function ReleaseJourney({
             disabled={busy || (item !== 'project' && !hasTrack)} onClick={() => onStep(item)}>
             <span className="step-number">{index + 1}</span>
             <span className="step-label">{stages[item].label}</span>
-            {completed[item] && <span className="step-status" aria-label="gotowe">✓</span>}
+            {completed[item] && <span className="step-status" aria-label="complete">✓</span>}
           </button>
         </li>)}
       </ol>
-      <progress className="workflow-progress" aria-label="Aktualny etap" value={activeIndex + 1} max={path.length}/>
+      <progress className="workflow-progress" aria-label="Current step" value={activeIndex + 1} max={path.length}/>
     </nav>
     <article className="workflow-card" data-step={step} aria-labelledby="workflow-title">
       <div className="workflow-heading" key={step}>
-        <p className="workflow-kicker">Krok {activeIndex + 1} z {path.length}</p>
+        <p className="workflow-kicker">Step {activeIndex + 1} of {path.length}</p>
         <h1 id="workflow-title" tabIndex={-1} ref={header}>{current.title}</h1>
         <p className="workflow-question">{current.question}</p>
         <p>{current.lead}</p>
@@ -120,13 +120,13 @@ export default function ReleaseJourney({
       </div>
       <div className="workflow-content">{children}</div>
       <footer className="workflow-footer">
-        {step === 'project' && !hasTrack && !busy && <p>Dodaj plik WAV lub MP3, aby odblokować analizę.</p>}
-        {step === 'direction' && !next && <p>Wybierz jedną z kart, aby zobaczyć kolejne etapy.</p>}
+        {step === 'project' && !hasTrack && !busy && <p>Add a WAV or MP3 to start track analysis.</p>}
+        {step === 'direction' && !next && <p>Choose a path to see the next steps.</p>}
         <div className="workflow-actions">
-          {back && <button type="button" className="workflow-back" disabled={busy} onClick={() => onStep(back)}>Wstecz</button>}
-          {step === 'track' && !hasClip && <button type="button" className="workflow-back" disabled={busy} onClick={() => onStep('direction')}>Pomiń analizę na razie</button>}
+          {back && <button type="button" className="workflow-back" disabled={busy} onClick={() => onStep(back)}>Back</button>}
+          {step === 'track' && !hasClip && <button type="button" className="workflow-back" disabled={busy} onClick={() => onStep('direction')}>Skip analysis for now</button>}
           {step === 'review'
-            ? <button type="button" className="workflow-next" onClick={() => onStep('project')}>Wróć do projektu</button>
+            ? <button type="button" className="workflow-next" onClick={() => onStep('project')}>Back to project</button>
             : <button type="button" className="workflow-next" disabled={cannotContinue} onClick={() => next && onStep(next)}>{nextLabel}</button>}
         </div>
       </footer>

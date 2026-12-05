@@ -59,17 +59,17 @@ export default function useReleaseWorkspace(restoreLegacyFile: () => Promise<Fil
           if (!active) return;
           if (result) {
             setWorkspace(current => loadWorkspace(current, result.project, result.file));
-            setStatus('Przywrócono ostatni projekt.');
+            setStatus('Your last project is open.');
             return;
           }
-          setStatus('Nie udało się otworzyć ostatniego projektu. Wybierz wydanie z listy.');
+          setStatus('Could not reopen your last project. Choose a saved release from the list.');
         }
         if (!saved.length) {
           const legacy = await restoreLegacyFile();
           if (active && legacy) setWorkspace(current => withNewTrack(current, legacy));
         }
       } catch {
-        if (active) setStatus('Nie udało się odczytać projektów z tej przeglądarki.');
+        if (active) setStatus('Could not load projects saved in this browser.');
       } finally {
         if (active) setBusy(false);
       }
@@ -105,7 +105,7 @@ export default function useReleaseWorkspace(restoreLegacyFile: () => Promise<Fil
     if (!file || busy || !dirty) return;
     const name = title.trim() || file.name.replace(/\.[^.]+$/, '') || file.name;
     setBusy(true);
-    setStatus('Zapisywanie projektu…');
+    setStatus('Saving project…');
     try {
       const snapshot: ReleaseProject = {
         id: project?.id ?? crypto.randomUUID(),
@@ -118,9 +118,9 @@ export default function useReleaseWorkspace(restoreLegacyFile: () => Promise<Fil
       setProjects(current => [snapshot, ...current.filter(value => value.id !== snapshot.id)]);
       setWorkspace(current => ({...current, project: snapshot, title: current.title === title ? name : current.title}));
       rememberLastReleaseProject(snapshot.id);
-      setStatus('Projekt zapisany w tej przeglądarce.');
+      setStatus('Project saved in this browser.');
     } catch {
-      setStatus('Nie udało się zapisać projektu. Sprawdź dostępne miejsce w przeglądarce i spróbuj ponownie.');
+      setStatus('Could not save the project. Check the available browser storage and try again.');
     } finally {
       setBusy(false);
     }
@@ -128,20 +128,20 @@ export default function useReleaseWorkspace(restoreLegacyFile: () => Promise<Fil
 
   async function open(id: string) {
     if (busy || id === project?.id) return;
-    if (dirty && !window.confirm('Otworzyć inny projekt bez zapisania zmian?')) return;
+    if (dirty && !window.confirm('Open another project without saving your changes?')) return;
     setBusy(true);
-    setStatus('Otwieranie projektu…');
+    setStatus('Opening project…');
     try {
       const result = await loadReleaseProject(id);
       if (!result) {
-        setStatus('Nie znaleziono projektu lub jego pliku w tej przeglądarce.');
+        setStatus('This project or its audio file could not be found in this browser.');
         return;
       }
       setWorkspace(current => loadWorkspace(current, result.project, result.file));
       rememberLastReleaseProject(id);
-      setStatus('Projekt otwarty.');
+      setStatus('Project opened.');
     } catch {
-      setStatus('Nie udało się otworzyć projektu.');
+      setStatus('Could not open the project.');
     } finally {
       setBusy(false);
     }
@@ -149,7 +149,7 @@ export default function useReleaseWorkspace(restoreLegacyFile: () => Promise<Fil
 
   function startNew() {
     if (busy) return;
-    if (dirty && !window.confirm('Zacząć nowy projekt bez zapisania zmian?')) return;
+    if (dirty && !window.confirm('Start a new project without saving your changes?')) return;
     setWorkspace(current => blankWorkspace(current.revision + 1));
     rememberLastReleaseProject(null);
     setStatus('');

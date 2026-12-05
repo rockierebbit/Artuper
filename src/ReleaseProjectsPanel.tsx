@@ -19,7 +19,7 @@ type Props = {
 function formattedDate(value: string) {
   const date = new Date(value + 'T12:00:00Z');
   if (!Number.isFinite(date.getTime())) return value;
-  return new Intl.DateTimeFormat('pl-PL', {dateStyle: 'medium', timeZone: 'UTC'}).format(date);
+  return new Intl.DateTimeFormat('en-GB', {dateStyle: 'medium', timeZone: 'UTC'}).format(date);
 }
 
 export default function ReleaseProjectsPanel({
@@ -27,26 +27,26 @@ export default function ReleaseProjectsPanel({
   hasTrack, dirty, busy, status, onSave, onOpen, onNew,
 }: Props) {
   const hasSavedChanges = activeId !== null && !dirty;
-  const saveLabel = activeId ? 'Zapisz zmiany' : 'Zapisz projekt';
+  const saveLabel = activeId ? 'Save changes' : 'Save project';
 
   return <section aria-labelledby="release-projects">
-    <h2 id="release-projects">Projekty wydawnicze</h2>
-    <p>Zapisz utwór, wybrany fragment i ustawienia kampanii, by wrócić do nich w tej przeglądarce.</p>
+    <h2 id="release-projects">Release projects</h2>
+    <p>Save your track, selected clip and campaign settings so you can pick up where you left off in this browser.</p>
     <div className="studio-item-grid studio-item-grid--projects">
       <div className="studio-item-card studio-item-card--project-editor">
-        <h3>{activeId ? 'Otwarty projekt' : 'Nowe wydanie'}</h3>
-        <label>Nazwa projektu<input value={name} onChange={event => setName(event.target.value)} placeholder="np. Solar Flare" maxLength={120} disabled={busy}/></label>
-        <label>Data premiery <small>(opcjonalnie)</small><input type="date" value={releaseDate} onChange={event => setReleaseDate(event.target.value)} disabled={busy}/></label>
+        <h3>{activeId ? 'Current project' : 'New release'}</h3>
+        <label>Project name<input value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Solar Flare" maxLength={120} disabled={busy}/></label>
+        <label>Release date <small>(optional)</small><input type="date" value={releaseDate} onChange={event => setReleaseDate(event.target.value)} disabled={busy}/></label>
         <button type="button" className="workspace-button-primary" onClick={onSave} disabled={busy || !hasTrack || hasSavedChanges}>{saveLabel}</button>
         {!busy && <p><small>{hasTrack
-          ? hasSavedChanges ? 'Zmiany zapisane.' : 'Masz niezapisane zmiany.'
-          : 'Dodaj plik audio w tym kroku, aby zapisać projekt.'}</small></p>}
-        {(busy || status) && <p role="status">{status || 'Wczytuję projekty…'}</p>}
+          ? hasSavedChanges ? 'Changes saved.' : 'You have unsaved changes.'
+          : 'Add an audio file in this step to save the project.'}</small></p>}
+        {(busy || status) && <p role="status">{status || 'Loading projects…'}</p>}
       </div>
       <div>
-        <h3>Zapisane projekty</h3>
-        <button type="button" className="workspace-button-secondary" onClick={onNew} disabled={busy}>Rozpocznij nowy projekt</button>
-        {projects.length === 0 ? <p><small>Po zapisaniu wydania pojawi się ono tutaj.</small></p>
+        <h3>Saved projects</h3>
+        <button type="button" className="workspace-button-secondary" onClick={onNew} disabled={busy}>Start a new project</button>
+        {projects.length === 0 ? <p><small>Your release will appear here after you save it.</small></p>
           : <ul className="studio-project-list">
             {projects.map(project => {
               const isOpen = project.id === activeId;
@@ -54,8 +54,8 @@ export default function ReleaseProjectsPanel({
                 className={'studio-item-card studio-item-card--project' + (isOpen ? ' studio-item-card--active' : '')}>
                 <strong>{project.title}</strong>
                 <small className="studio-card-meta">{project.filename}{project.settings.releaseDate && <> · <time dateTime={project.settings.releaseDate}>{formattedDate(project.settings.releaseDate)}</time></>}</small>
-                {isOpen ? <small className="studio-card-status">Otwarty</small>
-                  : <button type="button" onClick={() => onOpen(project.id)} className="workspace-button-secondary" disabled={busy} aria-label={'Otwórz projekt ' + project.title}>Otwórz projekt</button>}
+                {isOpen ? <small className="studio-card-status">Open</small>
+                  : <button type="button" onClick={() => onOpen(project.id)} className="workspace-button-secondary" disabled={busy} aria-label={'Open project ' + project.title}>Open project</button>}
               </li>;
             })}
           </ul>}

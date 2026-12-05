@@ -38,7 +38,7 @@ export default function TrackProfileEditor({file, onChange}: {
         setBpm(value?.bpm?.toString() ?? '');
         onChange(value);
       } catch {
-        if (active) setStatus('Nie udało się odczytać zapisanego profilu. Nadal możesz go ustawić w tej sesji.');
+        if (active) setStatus('Could not load the saved profile. You can still set it for this session.');
       } finally {
         if (active) setReady(true);
       }
@@ -51,37 +51,37 @@ export default function TrackProfileEditor({file, onChange}: {
     setSaved(value);
     onChange(value);
     try {
-      if (!key) throw new Error('Brak dostępu do pamięci przeglądarki');
+      if (!key) throw new Error('Browser storage is unavailable');
       if (value) localStorage.setItem(key, JSON.stringify(value));
       else localStorage.removeItem(key);
-      setStatus(value ? 'Profil zapisany w tej przeglądarce.' : 'Usunięto zapisane poprawki profilu.');
+      setStatus(value ? 'Profile saved in this browser.' : 'Saved profile corrections cleared.');
     } catch {
-      setStatus(value ? 'Profil zmieniono na czas tej sesji. Zapis w przeglądarce jest niedostępny.' : 'Poprawki wyczyszczono na czas tej sesji.');
+      setStatus(value ? 'Profile updated for this session. Browser storage is unavailable.' : 'Profile corrections cleared for this session.');
     }
   }
 
   return <section aria-labelledby="confirmed-track-profile">
-    <h3 id="confirmed-track-profile">Potwierdź profil utworu</h3>
-    <p>Podaj gatunek lub tempo, jeśli znasz dokładniejszą wartość. Artuper użyje jej w kampanii i przy doborze labeli.</p>
+    <h3 id="confirmed-track-profile">Confirm your track profile</h3>
+    <p>If you know the genre or tempo, enter it here. Artuper uses those details for your campaign and label suggestions.</p>
     <form onSubmit={event => {
       event.preventDefault();
       const value = {style: style.trim(), bpm: bpm ? Number(bpm) : null};
       if (value.style || value.bpm !== null) apply(value);
     }}>
-      <label>Gatunek lub podgatunek<input value={style} onChange={event => {
+      <label>Genre or subgenre<input value={style} onChange={event => {
         setStyle(event.target.value);
         setStatus('');
-      }} placeholder="np. Progressive Breaks" maxLength={100} disabled={!ready}/></label>
-      <label>Znane tempo (BPM)<input type="number" min={30} max={300} step="any" value={bpm} onChange={event => {
+      }} placeholder="e.g. Progressive Breaks" maxLength={100} disabled={!ready}/></label>
+      <label>Known tempo (BPM)<input type="number" min={30} max={300} step="any" value={bpm} onChange={event => {
         setBpm(event.target.value);
         setStatus('');
       }} disabled={!ready}/></label>
-      <button disabled={!ready || (!style.trim() && !bpm)}>Zapisz profil</button>
+      <button disabled={!ready || (!style.trim() && !bpm)}>Save profile</button>
       {saved && <button type="button" onClick={() => {
         setStyle('');
         setBpm('');
         apply(null);
-      }}>Wyczyść moje poprawki</button>}
+      }}>Clear my corrections</button>}
     </form>
     {status && <small role="status">{status}</small>}
   </section>;
