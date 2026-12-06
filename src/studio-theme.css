@@ -13,19 +13,19 @@ body {
 }
 
 .workspace {
-  --studio-ink: #eff8ff;
-  --studio-muted: #aabccc;
-  --studio-quiet: #849ab0;
-  --studio-line: #88b1cf28;
-  --studio-raised: #172635;
-  --studio-surface: #0c1521;
-  --studio-field: #0a111c;
-  --studio-panel: #111e2c;
-  --studio-panel-raised: #152534;
-  --studio-accent: #78f3da;
-  --studio-accent-ink: #07251e;
+  --studio-ink: #f3f5f7;
+  --studio-muted: #a7adb7;
+  --studio-quiet: #747d8a;
+  --studio-line: #b7c0d01f;
+  --studio-raised: #242a33;
+  --studio-surface: #111419;
+  --studio-field: #0d1014;
+  --studio-panel: #1b2028;
+  --studio-panel-raised: #252b34;
+  --studio-accent: #8be8d5;
+  --studio-accent-ink: #081c1b;
   --studio-radius: 26px;
-  --studio-shadow: 0 24px 70px #01050b99, 0 8px 26px #02070f85, inset 0 1px #e6f8ff0d;
+  --studio-shadow: 0 30px 90px #000000b8, 0 10px 28px #00000080, inset 0 1px #ffffff0d;
   --studio-ease: cubic-bezier(.22, 1, .36, 1);
   --accent: var(--studio-accent);
   --muted: var(--studio-muted);
@@ -38,7 +38,8 @@ body {
   padding: 10px clamp(12px, 2.4vw, 22px);
   border: 1px solid #8cc1e334;
   border-radius: 18px;
-  background: linear-gradient(126deg, #1a2c3dd9, #101c2be8 60%, #122a32d9);
+  background: linear-gradient(126deg, #262b34f2, #15181ef5 58%, #20252ef2);
+  box-shadow: 0 10px 34px #00000055, inset 0 1px #ffffff10;
   box-shadow: 0 7px 25px #02060f80, inset 0 1px #e9faff10;
 }
 
@@ -148,7 +149,7 @@ body {
 .workspace .workflow-card {
   --stage-art: #78f3da;
   --stage-secondary: #75b1ff;
-  background: linear-gradient(165deg, #12202e 0%, #0d1724 50%, #0b1420);
+  background: linear-gradient(165deg, #222832 0%, #171b22 52%, #111419);
   border-color: #95bbd937;
   box-shadow: var(--studio-shadow);
 }
@@ -168,8 +169,8 @@ body {
   background:
     radial-gradient(ellipse at 83% 30%, color-mix(in srgb, var(--stage-art) 19%, transparent), transparent 49%),
     radial-gradient(ellipse at 67% -5%, color-mix(in srgb, var(--stage-secondary) 18%, transparent), transparent 58%),
-    linear-gradient(116deg, #182938, #10202f 60%, #142733);
-  box-shadow: inset 0 1px #fbffff13;
+    linear-gradient(116deg, #303641, #1d222a 60%, #20252e);
+  box-shadow: inset 0 1px #ffffff16, 0 18px 48px color-mix(in srgb, var(--stage-art) 9%, #000000);
   animation: studio-heading-enter 290ms var(--studio-ease) both;
 }
 
@@ -216,19 +217,19 @@ body {
   padding: 0;
   border: 1px solid var(--studio-line);
   border-radius: 14px;
-  background: #33475b;
+  background: #3a404b;
 }
 
 .workspace .workflow-stat {
   padding: 12px 15px;
-  background: #101e2b;
+  background: #1b2028;
 }
 
 .workspace .workflow-stat dt { color: var(--studio-muted); }
 .workspace .workflow-stat dd { font-variant-numeric: tabular-nums; }
 
 .workspace .workflow-content {
-  background: linear-gradient(164deg, #101b28, #0d1723);
+  background: linear-gradient(164deg, #1a1f27, #12151a);
 }
 
 .workspace .workflow-page > section,
@@ -236,8 +237,8 @@ body {
 .workspace .workflow-review-rows > div {
   border: 1px solid var(--studio-line);
   border-radius: 17px;
-  background: linear-gradient(145deg, var(--studio-panel), #0f1b28);
-  box-shadow: 0 8px 25px #040a1359, inset 0 1px #e7fbff0a;
+  background: linear-gradient(145deg, var(--studio-panel), #15191f);
+  box-shadow: 0 16px 38px #00000042, inset 0 1px #ffffff0b;
 }
 
 .workspace .workflow-page > section {

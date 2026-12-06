@@ -188,7 +188,7 @@ const djs: DirectoryEntry[] = [
   },
 ];
 
-export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion];
+export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion];
 
 export function instagramHandle(value: string) {
   try {
@@ -227,4 +227,5 @@ export function findOutreach(kind: OutreachKind, query: string, routeOnly: boole
 import {outreachDjExpansion} from './outreachDjExpansion';
 import {outreachLabelExpansion} from './outreachLabelExpansion';
 import {playlistExpansion} from './outreachPlaylistExpansion';
+import {outreachCatalogExpansion} from './outreachCatalogExpansion';
 
