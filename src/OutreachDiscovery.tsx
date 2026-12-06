@@ -1,5 +1,6 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {findOutreach, instagramHandle, type DirectoryEntry, type OutreachKind, type OutreachRoute} from './outreachDirectory';
+import {searchAudiusPlaylists} from './outreachLive';
 
 const kinds: Array<{id: OutreachKind; title: string}> = [
   {id: 'Label', title: 'Labels'},
@@ -17,8 +18,49 @@ export function routeLabel(route: OutreachRoute, kind: OutreachKind) {
 function openLabel(entry: DirectoryEntry) {
   if (entry.route === 'editorial') return 'Open Spotify for Artists';
   if (entry.route === 'instagram') return 'View Instagram profile';
-  if (entry.route === 'submission') return entry.kind === 'Label' ? 'Open demo instructions' : 'Open curator submission';
-  return entry.kind === 'Playlist' ? 'Listen on Spotify' : 'Open label page';
+  if (entry.route === 'submission') {
+    if (entry.kind === 'Playlist') return 'Open curator submission';
+    if (entry.url.startsWith('https://www.labelradar.com/')) return 'Open LabelRadar submission';
+    return 'Open demo instructions';
+  }
+  return entry.kind === 'Playlist' ? 'Open playlist' : 'Open label page';
+}
+
+function AudiusDiscovery({term}: {term: string}) {
+  const [results, setResults] = useState<Awaited<ReturnType<typeof searchAudiusPlaylists>> | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function search() {
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setFailed(false);
+    try {
+      setResults(await searchAudiusPlaylists(term, controller.signal));
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return <details>
+    <summary>Find extra playlists on Audius</summary>
+    <p>Audius matches are for listening and curator research. The search shares the entered term with Audius. <a href="https://audius.co/legal/api-terms" target="_blank" rel="noreferrer">Audius API terms</a> · <a href="https://audius.co/legal/privacy-policy" target="_blank" rel="noreferrer">Audius privacy policy</a></p>
+    <button type="button" className="workspace-button-secondary" disabled={loading} onClick={() => void search()}>{loading ? 'Searching Audius…' : 'Search Audius'}</button>
+    {failed && <p role="status">Audius is unavailable right now. You can try again.</p>}
+    {results && !failed && <>
+      <p role="status">{results.length ? `${results.length} Audius playlists for “${term}”.` : `No matching Audius playlists for “${term}”.`}</p>
+      {results.length > 0 && <ul>
+        {results.map(result => <li key={result.url}><a href={result.url} target="_blank" rel="noreferrer">{result.name}</a>
+          {' · '}{result.related ? 'Related: ' + result.related : 'Style in listing'}
+          {result.curator && ' · ' + result.curator} · {result.tracks} tracks</li>)}
+      </ul>}
+    </>}
+  </details>;
 }
 
 function DiscoveryLinks({kind, term}: {kind: OutreachKind; term: string}) {
@@ -28,10 +70,11 @@ function DiscoveryLinks({kind, term}: {kind: OutreachKind; term: string}) {
   const techTrance = /^tech[ -]?trance$/i.test(search);
   const instagramSearch = new URLSearchParams({q: 'site:instagram.com ' + search + ' DJ producer'});
   return <details>
-    <summary>Search beyond this directory</summary>
+    <summary>Search more sources</summary>
     {kind === 'Label' && <ul>
       <li><a href={'https://www.discogs.com/search/?type=release&style=' + style} target="_blank" rel="noreferrer">Find labels through Discogs releases</a></li>
       <li><a href={'https://musicbrainz.org/search?' + exactTag} target="_blank" rel="noreferrer">Find tagged releases on MusicBrainz</a></li>
+      <li><a href={'https://www.google.com/search?' + new URLSearchParams({q: 'site:labelradar.com/labels "' + search.replace(/"/g, '') + '" demos'})} target="_blank" rel="noreferrer">Find open demo pages on LabelRadar</a></li>
       {techTrance && <li><a href="https://www.beatport.com/genre/trance/7/tracks?facets%5B0%5D=subGenreName%3ATech" target="_blank" rel="noreferrer">Browse Tech Trance releases on Beatport</a></li>}
     </ul>}
     {kind === 'Playlist' && <ul>
@@ -39,7 +82,10 @@ function DiscoveryLinks({kind, term}: {kind: OutreachKind; term: string}) {
       <li><a href="https://play.soundplate.com/" target="_blank" rel="noreferrer">Browse Soundplate curator submissions</a></li>
       <li><a href="https://dailyplaylists.com/" target="_blank" rel="noreferrer">Browse DailyPlaylists</a></li>
     </ul>}
-    {kind === 'DJ' && <p><a href={'https://www.google.com/search?' + instagramSearch} target="_blank" rel="noreferrer">Search for public DJ profiles on Instagram</a>. Look for someone who regularly plays your kind of music, then add their profile below.</p>}
+    {kind === 'DJ' && <ul>
+      <li><a href={'https://www.google.com/search?' + instagramSearch} target="_blank" rel="noreferrer">Search for public DJ profiles on Instagram</a></li>
+      <li><a href={'https://www.mixcloud.com/search/?' + new URLSearchParams({q: search})} target="_blank" rel="noreferrer">Find sets in this style on Mixcloud</a></li>
+    </ul>}
   </details>;
 }
 
@@ -53,9 +99,13 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
 }) {
   const [query, setQuery] = useState<string | null>(null);
   const [routeOnly, setRouteOnly] = useState(false);
+  const [expandedKey, setExpandedKey] = useState('');
   const term = query ?? style;
+  const displayKey = JSON.stringify([kind, term, routeOnly]);
   const matches = findOutreach(kind, term, routeOnly && kind !== 'DJ');
   const hasStyleMatch = matches.some(result => result.entry.route !== 'editorial');
+  const submissionCount = matches.filter(result => result.entry.route === 'submission').length;
+  const shown = displayKey === expandedKey ? matches : matches.slice(0, 12);
 
   return <div className="outreach-discovery">
     <div role="group" aria-label="Contact category" className="workspace-inline-actions outreach-categories">
@@ -66,17 +116,18 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
       placeholder={kind === 'DJ' ? 'e.g. Tech Trance or Brenak' : 'e.g. Tech Trance or Progressive Breaks'}
       onChange={event => setQuery(event.target.value)} /></label>
     <div className="workspace-inline-actions">
-      {['Tech Trance', 'Progressive Breaks'].map(tag => <button type="button" key={tag}
+      {['Tech Trance', 'Progressive Breaks', 'Melodic House'].map(tag => <button type="button" key={tag}
         className="workspace-button-secondary" aria-pressed={tag.toLowerCase() === term.trim().toLowerCase()} onClick={() => setQuery(tag)}>{tag}</button>)}
       {query !== null && style && <button type="button" className="workspace-button-secondary" onClick={() => setQuery(null)}>Use project style</button>}
     </div>
     {kind !== 'DJ' && <label className="outreach-toggle">
       <input type="checkbox" checked={routeOnly} onChange={event => setRouteOnly(event.target.checked)}/> With a submission route
     </label>}
-    <p role="status">{matches.length} {matches.length === 1 ? 'result' : 'results'} in the checked directory{term.trim() ? ' for “' + term.trim() + '”' : ''}.</p>
+    <p role="status">{matches.length} {matches.length === 1 ? 'result' : 'results'}{term.trim() ? ' for “' + term.trim() + '”' : ''}.
+      {kind !== 'DJ' && ` ${submissionCount} with ${kind === 'Label' ? 'a demo route' : 'a curator submission route'}.`}</p>
     {term.trim() && !hasStyleMatch && <p>No style or name match in this directory. Search below to find more contacts.</p>}
     <div className="studio-item-grid studio-item-grid--sources">
-      {matches.map(({entry, match}) => {
+      {shown.map(({entry, match}) => {
         const saved = hasContact(entry);
         const handle = entry.route === 'instagram' ? instagramHandle(entry.url) : '';
         return <article key={entry.name} className={'studio-item-card studio-item-card--source' + (saved ? ' studio-item-card--active' : '')}>
@@ -88,18 +139,20 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
           </div>
           <h4>{entry.name}</h4>
           <p>{entry.evidence} <a href={entry.evidenceUrl} target="_blank" rel="noreferrer">Source</a></p>
-          <p><small>{entry.guidance}</small></p>
+          <p><strong>{entry.route === 'submission' ? (kind === 'Label' ? 'How to send a demo' : 'How to submit') : 'Next step'}</strong> · {entry.guidance}</p>
           <div className="studio-card-actions">
             <a href={entry.url} target="_blank" rel="noreferrer">{openLabel(entry)}</a>
             {handle && <a href={'https://ig.me/m/' + handle} target="_blank" rel="noreferrer">Open Instagram DM</a>}
-            <button type="button" className="workspace-button-secondary" disabled={!ready || saved}
+            {ready && <button type="button" className="workspace-button-secondary" disabled={saved}
               aria-label={(saved ? 'On your list: ' : 'Add to list: ') + entry.name}
-              onClick={() => onAdd(entry)}>{saved ? 'On your list' : 'Add to list'}</button>
+              onClick={() => onAdd(entry)}>{saved ? 'On your list' : 'Add to list'}</button>}
           </div>
         </article>;
       })}
     </div>
+    {shown.length < matches.length && <button type="button" className="workspace-button-secondary"
+      onClick={() => setExpandedKey(displayKey)}>Show {matches.length - shown.length} more</button>}
+    {kind === 'Playlist' && !routeOnly && term.trim().length >= 3 && <AudiusDiscovery key={term.trim()} term={term.trim()}/>}
     <DiscoveryLinks kind={kind} term={term.trim()}/>
-    <small>Directory sources checked on 5 December 2026. Message availability depends on the recipient’s settings.</small>
   </div>;
 }

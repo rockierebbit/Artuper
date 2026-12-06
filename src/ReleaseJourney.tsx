@@ -6,7 +6,7 @@ export type JourneyStep = 'project' | 'track' | 'direction' | 'outreach' | 'camp
 
 const stages: Record<JourneyStep, {hash: string; label: string; title: string; question: string; lead: string}> = {
   project: {hash: 'release-projects', label: 'Project', title: 'Your release', question: 'Which track are you working on?', lead: 'Open a saved project or add an audio file to start a new release.'},
-  track: {hash: 'track', label: 'Track and clip', title: 'Choose a clip', question: 'Which few seconds capture the sound of your track?', lead: 'Preview the suggested clips, adjust the start and end, and check the genre and tempo.'},
+  track: {hash: 'track', label: 'Track and clip', title: 'Analyse your track', question: 'Which few seconds capture the sound of your track?', lead: 'Check the tempo, key and loudness, then preview and adjust a clip.'},
   direction: {hash: 'promotion-path', label: 'Promotion goal', title: 'Choose your promotion path', question: 'Who do you want to reach with this track?', lead: 'You can come back and change your goal. Your work on either path stays with the project.'},
   outreach: {hash: 'outreach', label: 'Outreach', title: 'Find labels, playlists and DJs', question: 'Who is a good fit for your track?', lead: 'Search by style, check the source and contact route, then draft a pitch or a short Instagram message.'},
   campaign: {hash: 'campaign', label: 'Campaign', title: 'Plan your ad campaign', question: 'What should listeners do after watching the clip?', lead: 'Choose a channel, goal and budget. The plan gives you two opening hooks to compare.'},
@@ -94,6 +94,7 @@ export default function ReleaseJourney({
     <header className="workspace-header">
       <button type="button" className="workspace-brand" onClick={() => onStep('project')} aria-label="Artuper, back to your project">artuper<span>.</span></button>
       <span className="workspace-title">{title || 'Release studio'}</span>
+      {!path.includes('outreach') && <button type="button" className="workspace-button-secondary" onClick={() => onStep('outreach')}>Browse outreach</button>}
       {saveAction && <div className="workspace-actions">{saveAction}</div>}
     </header>
     <nav className="workflow-nav" aria-label="Release workflow">
@@ -101,7 +102,7 @@ export default function ReleaseJourney({
         {path.map((item, index) => <li key={item}>
           <button type="button" className="workflow-step" aria-current={item === step ? 'step' : undefined}
             data-complete={completed[item] ? 'true' : undefined}
-            disabled={busy || (item !== 'project' && !hasTrack)} onClick={() => onStep(item)}>
+            disabled={busy || (item !== 'project' && item !== 'outreach' && !hasTrack)} onClick={() => onStep(item)}>
             <span className="step-number">{index + 1}</span>
             <span className="step-label">{stages[item].label}</span>
             {completed[item] && <span className="step-status" aria-label="complete">✓</span>}

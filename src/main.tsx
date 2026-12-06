@@ -2,6 +2,8 @@ import {encodeWavClip} from './clip';
 import VideoStudio from './VideoStudio';
 import CampaignPlan, {type CreativeSelection} from './CampaignPlan';
 import TrackProfileEditor, {type TrackCorrections} from './TrackProfile';
+import OutreachDiscovery from './OutreachDiscovery';
+import type {OutreachKind} from './outreachDirectory';
 import ReleaseOutreach from './ReleaseOutreach';
 import ReleaseProjectsPanel from './ReleaseProjectsPanel';
 import useReleaseWorkspace from './useReleaseWorkspace';
@@ -402,6 +404,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
   const [tagStatus, setTagStatus] = useState('');
   const [showSpectrum, setShowSpectrum] = useState(true);
   const [report, setReport] = useState<AudioReport | null>(initialReport);
+  const [readingSavedMetrics, setReadingSavedMetrics] = useState(false);
   const [clip, setClip] = useState<Clip | null>(initialClip);
   const [position, setPosition] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -433,6 +436,22 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
 
   React.useEffect(() => onSelection(clip), [clip, onSelection]);
   React.useEffect(() => onAnalysis(report), [report, onAnalysis]);
+
+  const savedReportNeedsMetrics = report !== null && report.lufs === undefined;
+  React.useEffect(() => {
+    if (!active || !savedReportNeedsMetrics) return;
+    let current = true;
+    setReadingSavedMetrics(true);
+    analyzeAudio(file).then(measured => {
+      if (current) setReport(previous => previous?.lufs === undefined && previous ? {
+        ...previous, lufs: measured.lufs,
+        profile: {...previous.profile, key: measured.profile.key, keyMargin: measured.profile.keyMargin},
+      } : previous);
+    }).catch(() => undefined).finally(() => {
+      if (current) setReadingSavedMetrics(false);
+    });
+    return () => {current = false; setReadingSavedMetrics(false);};
+  }, [active, file, savedReportNeedsMetrics]);
 
   async function run() {
     setBusy(true);
@@ -466,7 +485,10 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
       } else {
         setTagStatus('Identifying genre and mood. The first run downloads the model.');
         try {
-          setTags(await classifyMusic(file));
+          const suggestions = await classifyMusic(file);
+          setTags(suggestions);
+          const detectedStyle = [suggestions.style, suggestions.genre].find(value => value && value !== 'Unclear');
+          if (detectedStyle) setReport(previous => previous ? {...previous, detectedStyle} : previous);
           setTagStatus('');
         } catch (error) {
           classifier = undefined;
@@ -541,14 +563,25 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
   const x = (seconds: number) => duration > 0 ? 384 * seconds / duration : 0;
   // Suppress weak rhythm estimates until the detector is validated against known tempos.
   const tempo = report && report.confidence >= 0.25 ? report.bpm : null;
+  const tempoText = corrections?.bpm != null ? corrections.bpm + ' BPM (confirmed)' : tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)';
+  const keyText = report?.profile.key
+    ? report.profile.key + (report.profile.keyMargin < 0.04 ? ' · low confidence' : '')
+    : 'Undetermined';
+  const lufsText = typeof report?.lufs === 'number' ? report.lufs.toFixed(1) + ' LUFS'
+    : readingSavedMetrics ? 'Measuring…' : savedReportNeedsMetrics ? 'Run analysis again' : 'Unavailable';
 
   return (
     <div>
-      <button className={report ? undefined : 'workspace-button-primary'} disabled={busy} onClick={run}>
+      <button className={report ? undefined : 'workspace-button-primary'} disabled={busy || readingSavedMetrics} onClick={run}>
         {busy ? 'Analysing track…' : report ? 'Run analysis again' : 'Analyse track'}
       </button>
       {error && <p role="alert">{error}</p>}
       {report && <div>
+        <dl className="workflow-summary" aria-label="Track measurements">
+          <div className="workflow-stat"><dt>Tempo</dt><dd>{tempoText}</dd></div>
+          <div className="workflow-stat"><dt>Estimated key</dt><dd>{keyText}</dd></div>
+          <div className="workflow-stat"><dt>Integrated loudness</dt><dd>{lufsText}</dd></div>
+        </dl>
         <h3>Preview the suggested clips</h3>
         <p>Choose a clip near a memorable moment, such as a bass entry or drop. Drag the selection to move it, or use the sliders to set its start and end.</p>
         {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Show waveform' : 'Show spectrogram'}</button>}
@@ -616,7 +649,6 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
         </div>}
         <h3>Track profile</h3>
         <dl>
-          <dt>Tempo</dt><dd>{corrections?.bpm != null ? corrections.bpm + ' BPM (confirmed)' : tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)'}</dd>
           {corrections?.style && <><dt>Confirmed style</dt><dd>{corrections.style}</dd></>}
           {localModel ? <><dt>Styles suggested by Discogs‑EffNet</dt><dd><pre style={{whiteSpace: 'pre-wrap'}}>{discogs || '—'}</pre></dd></> : <>
           <dt>Suggested genre</dt><dd>{tags?.genre ?? '—'}</dd>
@@ -629,7 +661,6 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
           <summary>Analysis details</summary>
           <dl>
             <dt>Duration</dt><dd>{timestamp(duration)}</dd>
-            <dt>Estimated key</dt><dd>{report.profile.key ?? 'Uncertain'}</dd>
             <dt>Beat correlation</dt><dd>{Math.round(report.confidence * 100)}%</dd>
             <dt>Average and peak levels</dt><dd>{report.rmsDb.toFixed(1)} / {report.peakDb.toFixed(1)} dBFS</dd>
             <dt>Level variation</dt><dd>{report.dynamicRange.toFixed(1)} dB</dd>
@@ -720,8 +751,9 @@ function App() {
   const [profile, setProfile] = useState<{revision: number; value: TrackCorrections | null} | null>(null);
   const [videoPlan, setVideoPlan] = useState<{revision: number; value: CreativeSelection} | null>(null);
   const [requestedStep, setRequestedStep] = useState(() => stepFromHash(location.hash));
+  const [guestCategory, setGuestCategory] = useState<OutreachKind>('Label');
   const [showProfileEditor, setShowProfileEditor] = useState(location.hash === '#confirmed-track-profile');
-  const step = track ? requestedStep : 'project';
+  const step = track || requestedStep === 'outreach' ? requestedStep : 'project';
   const path = journeyPath(direction, step);
   const corrections = profile?.revision === revision ? profile.value : null;
   const creative = videoPlan?.revision === revision ? videoPlan.value : null;
@@ -748,7 +780,7 @@ function App() {
   }, []);
 
   function go(destination: JourneyStep) {
-    if (busy || (destination !== 'project' && !track)) return;
+    if (busy || (destination !== 'project' && destination !== 'outreach' && !track)) return;
     const hash = hashForStep(destination);
     if (location.hash !== hash) history.pushState(null, '', hash);
     setRequestedStep(destination);
@@ -819,8 +851,13 @@ function App() {
     <div className="workflow-page" hidden={step !== 'outreach'}>
       {track && <>
         {!corrections?.style && <p>For more relevant suggestions, <button type="button" onClick={showEditor}>confirm the track’s genre</button>.</p>}
-        <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style} clip={selectedClip}/>
+        <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style ?? analysis?.detectedStyle} clip={selectedClip}/>
       </>}
+      {!track && step === 'outreach' && <section className="release-outreach" aria-labelledby="outreach">
+        <h2 id="outreach">Browse demo and promo contacts</h2>
+        <p><button type="button" className="workspace-button-secondary" onClick={() => go('project')}>Open a release</button> to save contacts and prepare pitches.</p>
+        <OutreachDiscovery kind={guestCategory} onKind={setGuestCategory} style="" ready={false} hasContact={() => false} onAdd={() => {}}/>
+      </section>}
     </div>
 
     <div className="workflow-page" hidden={step !== 'campaign'}>

@@ -188,7 +188,7 @@ const djs: DirectoryEntry[] = [
   },
 ];
 
-export const outreachDirectory = [...labels, ...playlists, ...djs];
+export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion];
 
 export function instagramHandle(value: string) {
   try {
@@ -203,7 +203,9 @@ export function instagramHandle(value: string) {
 
 function normalized(value: string) {
   const key = value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-  return key === 'progressivebreakbeat' ? 'progressivebreaks' : key;
+  if (key === 'progressivebreakbeat') return 'progressivebreaks';
+  if (key === 'melodichousetechno' || key === 'melodichouseandtechno') return 'melodichouse';
+  return key;
 }
 
 export function findOutreach(kind: OutreachKind, query: string, routeOnly: boolean) {
@@ -219,6 +221,10 @@ export function findOutreach(kind: OutreachKind, query: string, routeOnly: boole
       }) ? 1 : 0;
     if (normalizedQuery && !match && entry.route !== 'editorial') return [];
     return [{entry, match, order}];
-  }).sort((a, b) => b.match - a.match || Number(a.entry.route === 'research') - Number(b.entry.route === 'research')
+  }).sort((a, b) => Number(a.entry.route === 'research') - Number(b.entry.route === 'research') || b.match - a.match
       || Number(a.entry.djTier === 'Established') - Number(b.entry.djTier === 'Established') || a.order - b.order);
 }
+import {outreachDjExpansion} from './outreachDjExpansion';
+import {outreachLabelExpansion} from './outreachLabelExpansion';
+import {playlistExpansion} from './outreachPlaylistExpansion';
+
