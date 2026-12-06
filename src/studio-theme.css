@@ -430,6 +430,8 @@ body {
 }
 .workspace .outreach-cockpit h3 { margin-top: 0; }
 .workspace .outreach-cockpit-stats { margin: 12px 0 0; }
+.workspace .route-check-ok { color: #9af4d6; }
+.workspace .route-check-warn { color: #ffd08b; }
 .workspace .outreach-toggle { display: inline-flex; gap: 8px; align-items: center; }
 .workspace .outreach-toggle input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--studio-accent); }
 .workspace .outreach-discovery > details { margin-top: 16px; }

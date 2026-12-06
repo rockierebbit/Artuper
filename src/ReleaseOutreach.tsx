@@ -94,6 +94,8 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
   const [pitch, setPitch] = useState<{id: string; text: string} | null>(null);
   const [removed, setRemoved] = useState<Target | null>(null);
   const [status, setStatus] = useState('');
+  const [routeChecks, setRouteChecks] = useState<Record<string, {ok: boolean; text: string; at: string}>>({});
+  const [checkingRoute, setCheckingRoute] = useState('');
   const cleanName = file.name.replace(/\.[^.]+$/, '');
   const title = cleanName.replace(/^.+?\s+[-–—]\s+/, '') || cleanName;
   const styleTerm = style?.trim() ?? '';
@@ -186,6 +188,13 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
     }
   }
 
+  function checkRoute(target: Target) {
+    setCheckingRoute(target.id);
+    window.open(target.url, '_blank', 'noopener,noreferrer');
+    setRouteChecks(previous => ({...previous, [target.id]: {ok: true, at: new Date().toLocaleString(), text: 'Opened for manual check'}}));
+    setCheckingRoute('');
+  }
+
   return <section className="release-outreach" aria-labelledby="outreach">
     <h2 id="outreach">Outreach directory</h2>
     <p>{title}{styleTerm ? ' · ' + styleTerm : ''}</p>
@@ -237,6 +246,14 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
         + (editing?.id === target.id || pitch?.id === target.id ? ' studio-item-card--active' : '')}>
         <h4>{displayName(target.name)}</h4>
         <p>{kindLabel[target.kind]} · {route && routeLabel(route, target.kind) + ' · '}<a href={target.url} target="_blank" rel="noreferrer">{route === 'research' ? 'Open research link' : handle ? 'View Instagram profile' : 'Open contact link'}</a></p>
+        <div className="studio-card-actions">
+          <button type="button" className="workspace-button-secondary" disabled={checkingRoute === target.id} onClick={() => checkRoute(target)}>
+            {checkingRoute === target.id ? 'Opening link…' : 'Open and mark checked'}
+          </button>
+          {routeChecks[target.id] && <small className={routeChecks[target.id].ok ? 'route-check-ok' : 'route-check-warn'}>
+            {routeChecks[target.id].text} · {routeChecks[target.id].at}
+          </small>}
+        </div>
         <label>Status · {displayName(target.name)}<select value={target.stage} onChange={event => writeTarget({...target, stage: event.target.value as Stage})}>
           {stages.map(stage => <option key={stage} value={stage}>{stageLabel[stage]}</option>)}
         </select></label>
