@@ -98,6 +98,15 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
   const title = cleanName.replace(/^.+?\s+[-–—]\s+/, '') || cleanName;
   const styleTerm = style?.trim() ?? '';
   const visibleTargets = targets.filter(target => target.kind === category);
+  const stageCounts = stages.reduce<Record<Stage, number>>((counts, stage) => {
+    counts[stage] = targets.filter(target => target.stage === stage).length;
+    return counts;
+  }, {'To check': 0, Ready: 0, Submitted: 0, Replied: 0, Passed: 0});
+  const cockpitNext = stageCounts.Ready > 0
+    ? 'Draft and review the next pitch.'
+    : stageCounts['To check'] > 0
+      ? 'Open the contacts marked To review and confirm the route.'
+      : 'Add a high-fit contact from the directory.';
 
   useEffect(() => {
     let active = true;
@@ -180,6 +189,16 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
   return <section className="release-outreach" aria-labelledby="outreach">
     <h2 id="outreach">Outreach directory</h2>
     <p>{title}{styleTerm ? ' · ' + styleTerm : ''}</p>
+    <section className="outreach-cockpit" aria-labelledby="outreach-cockpit-title">
+      <h3 id="outreach-cockpit-title">Submission cockpit</h3>
+      <p><strong>Next action</strong> · {cockpitNext}</p>
+      <dl className="workflow-summary outreach-cockpit-stats">
+        <div className="workflow-stat"><dt>To review</dt><dd>{stageCounts['To check']}</dd></div>
+        <div className="workflow-stat"><dt>Ready</dt><dd>{stageCounts.Ready}</dd></div>
+        <div className="workflow-stat"><dt>Submitted</dt><dd>{stageCounts.Submitted}</dd></div>
+        <div className="workflow-stat"><dt>Replies</dt><dd>{stageCounts.Replied}</dd></div>
+      </dl>
+    </section>
     <OutreachDiscovery kind={category} style={styleTerm} ready={ready} onKind={value => {
       setCategory(value);
       setKind(value);

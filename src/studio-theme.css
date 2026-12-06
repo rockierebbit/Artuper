@@ -420,6 +420,16 @@ body {
   font-weight: 760;
   text-shadow: 0 0 18px #76eed088;
 }
+.workspace .outreach-cockpit {
+  margin-block: 16px 20px;
+  padding: 16px;
+  border: 1px solid #8be8d52b;
+  border-radius: 17px;
+  background: linear-gradient(135deg, #25313a, #1a2028 68%, #292432);
+  box-shadow: 0 16px 36px #00000045, inset 0 1px #ffffff12;
+}
+.workspace .outreach-cockpit h3 { margin-top: 0; }
+.workspace .outreach-cockpit-stats { margin: 12px 0 0; }
 .workspace .outreach-toggle { display: inline-flex; gap: 8px; align-items: center; }
 .workspace .outreach-toggle input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--studio-accent); }
 .workspace .outreach-discovery > details { margin-top: 16px; }
