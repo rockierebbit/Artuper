@@ -106,13 +106,15 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
 }) {
   const [query, setQuery] = useState<string | null>(null);
   const [routeOnly, setRouteOnly] = useState(false);
+  const [topOnly, setTopOnly] = useState(false);
   const [expandedKey, setExpandedKey] = useState('');
   const term = query ?? style;
-  const displayKey = JSON.stringify([kind, term, routeOnly]);
+  const displayKey = JSON.stringify([kind, term, routeOnly, topOnly]);
   const matches = findOutreach(kind, term, routeOnly && kind !== 'DJ');
+  const rankedMatches = topOnly ? matches.filter(result => fitScore(result.entry, result.match, kind) >= 70) : matches;
   const hasStyleMatch = matches.some(result => result.entry.route !== 'editorial');
-  const submissionCount = matches.filter(result => result.entry.route === 'submission').length;
-  const shown = displayKey === expandedKey ? matches : matches.slice(0, 12);
+  const submissionCount = rankedMatches.filter(result => result.entry.route === 'submission').length;
+  const shown = displayKey === expandedKey ? rankedMatches : rankedMatches.slice(0, 12);
 
   return <div className="outreach-discovery">
     <div role="group" aria-label="Contact category" className="workspace-inline-actions outreach-categories">
@@ -130,7 +132,10 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
     {kind !== 'DJ' && <label className="outreach-toggle">
       <input type="checkbox" checked={routeOnly} onChange={event => setRouteOnly(event.target.checked)}/> With a submission route
     </label>}
-    <p role="status">{matches.length} {matches.length === 1 ? 'result' : 'results'}{term.trim() ? ' for “' + term.trim() + '”' : ''}.
+    <label className="outreach-toggle">
+      <input type="checkbox" checked={topOnly} onChange={event => setTopOnly(event.target.checked)}/> Top matches only
+    </label>
+    <p role="status">{rankedMatches.length} {rankedMatches.length === 1 ? 'result' : 'results'}{term.trim() ? ' for “' + term.trim() + '”' : ''}.
       {kind !== 'DJ' && ` ${submissionCount} with ${kind === 'Label' ? 'a demo route' : 'a curator submission route'}.`}</p>
     {term.trim() && !hasStyleMatch && <p>No style or name match in this directory. Search below to find more contacts.</p>}
     <div className="studio-item-grid studio-item-grid--sources">
@@ -158,8 +163,8 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
         </article>;
       })}
     </div>
-    {shown.length < matches.length && <button type="button" className="workspace-button-secondary"
-      onClick={() => setExpandedKey(displayKey)}>Show {matches.length - shown.length} more</button>}
+    {shown.length < rankedMatches.length && <button type="button" className="workspace-button-secondary"
+      onClick={() => setExpandedKey(displayKey)}>Show {rankedMatches.length - shown.length} more</button>}
     {kind === 'Playlist' && !routeOnly && term.trim().length >= 3 && <AudiusDiscovery key={term.trim()} term={term.trim()}/>}
     <DiscoveryLinks kind={kind} term={term.trim()}/>
   </div>;
