@@ -415,6 +415,11 @@ body {
   color: var(--studio-accent);
 }
 .workspace .outreach-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.workspace .outreach-fit-score {
+  color: #d7fff4;
+  font-weight: 760;
+  text-shadow: 0 0 18px #76eed088;
+}
 .workspace .outreach-toggle { display: inline-flex; gap: 8px; align-items: center; }
 .workspace .outreach-toggle input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--studio-accent); }
 .workspace .outreach-discovery > details { margin-top: 16px; }

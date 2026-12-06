@@ -26,6 +26,13 @@ function openLabel(entry: DirectoryEntry) {
   return entry.kind === 'Playlist' ? 'Open playlist' : 'Open label page';
 }
 
+function fitScore(entry: DirectoryEntry, match: number, kind: OutreachKind) {
+  const style = match === 3 ? 55 : match === 2 ? 42 : match === 1 ? 28 : 18;
+  const route = entry.route === 'submission' ? 35 : entry.route === 'editorial' ? 30 : entry.route === 'instagram' ? 25 : 8;
+  const type = kind === 'Label' ? 10 : kind === 'Playlist' ? 7 : 5;
+  return Math.min(99, style + route + type);
+}
+
 function AudiusDiscovery({term}: {term: string}) {
   const [results, setResults] = useState<Awaited<ReturnType<typeof searchAudiusPlaylists>> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -133,6 +140,7 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
         return <article key={entry.name} className={'studio-item-card studio-item-card--source' + (saved ? ' studio-item-card--active' : '')}>
           <div className="outreach-badges">
             <span className="studio-card-status">{routeLabel(entry.route, entry.kind)}</span>
+            <small className="outreach-fit-score">{fitScore(entry, match, kind)}% fit</small>
             {match === 3 && <small>Exact style</small>}
             {match === 1 && <small>Related style</small>}
             {entry.djTier && <small>{entry.djTier}</small>}
