@@ -841,6 +841,7 @@ function App() {
           <summary>Check or edit genre and BPM</summary>
           <TrackProfileEditor key={'profile-' + revision} file={track} onChange={onProfile}/>
         </details>
+        <ViralLab title={title || track.name} artist={artist} style={corrections?.style ?? analysis?.detectedStyle ?? ''}/>
       </>}
     </div>
 
