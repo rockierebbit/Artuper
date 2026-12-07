@@ -110,6 +110,11 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
     : stageCounts['To check'] > 0
       ? 'Open the contacts marked To review and confirm the route.'
       : 'Add a high-fit contact from the directory.';
+  const priorityTargets = [...targets]
+    .filter(target => target.stage !== 'Passed' && target.stage !== 'Submitted')
+    .map(target => ({target, score: (target.stage === 'Ready' ? 40 : target.stage === 'To check' ? 25 : 10) + (target.route === 'submission' ? 30 : target.route === 'instagram' ? 15 : 5) + (target.draft ? 10 : 0)}))
+    .sort((a, b) => b.score - a.score || a.target.name.localeCompare(b.target.name))
+    .slice(0, 3);
 
   useEffect(() => {
     let active = true;
@@ -208,6 +213,10 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
         <div className="workflow-stat"><dt>Submitted</dt><dd>{stageCounts.Submitted}</dd></div>
         <div className="workflow-stat"><dt>Replies</dt><dd>{stageCounts.Replied}</dd></div>
       </dl>
+      {priorityTargets.length > 0 && <div className="outreach-priority-list">
+        <strong>Priority shortlist</strong>
+        <ol>{priorityTargets.map(({target, score}) => <li key={target.id}><span>{displayName(target.name)}</span><small>{score}% priority · {stageLabel[target.stage]}</small></li>)}</ol>
+      </div>}
     </section>
     <OutreachDiscovery kind={category} style={styleTerm} ready={ready} onKind={value => {
       setCategory(value);
