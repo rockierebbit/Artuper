@@ -1,5 +1,6 @@
 import {encodeWavClip} from './clip';
 import VideoStudio from './VideoStudio';
+import ViralLab from './ViralLab';
 import CampaignPlan, {type CreativeSelection} from './CampaignPlan';
 import TrackProfileEditor, {type TrackCorrections} from './TrackProfile';
 import OutreachDiscovery from './OutreachDiscovery';
@@ -882,6 +883,7 @@ function App() {
     </div>
 
     <div className="workflow-page" hidden={step !== 'video'}>
+      {track && <ViralLab title={title || track.name} artist={artist} style={corrections?.style ?? analysis?.detectedStyle ?? ''}/>} 
       {track && <VideoStudio key={'video-' + revision} file={track} artist={artist} selected={selectedClip}
         analysis={analysis} confirmedBpm={corrections?.bpm} creative={creative} active={step === 'video'}/>}
     </div>
