@@ -2,6 +2,7 @@ import {encodeWavClip} from './clip';
 import VideoStudio from './VideoStudio';
 import ViralLab from './ViralLab';
 import ReleaseCommandCenter from './ReleaseCommandCenter';
+import FirstReleaseGuide from './FirstReleaseGuide';
 import CampaignPlan, {type CreativeSelection} from './CampaignPlan';
 import TrackProfileEditor, {type TrackCorrections} from './TrackProfile';
 import OutreachDiscovery from './OutreachDiscovery';
@@ -811,6 +812,7 @@ function App() {
       {status && <small role="status">{status}</small>}
     </>}>
     <div className="workflow-page" hidden={step !== 'project'}>
+      <FirstReleaseGuide hasTrack={track !== null}/>
       <ReleaseCommandCenter hasTrack={track !== null} artist={artist} title={title} hasAnalysis={analysis !== null}/>
       <section aria-label="Audio file and artist">
         <h2>Audio file and artist</h2>
