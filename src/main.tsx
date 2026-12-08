@@ -831,6 +831,7 @@ function App() {
         releaseDate={releaseDate} setReleaseDate={value => updateSettings({releaseDate: value})}
         hasTrack={track !== null} dirty={dirty} busy={busy} status={status}
         onSave={() => void save()} onOpen={id => void open(id)} onNew={startNew}/>
+      <ViralLab title={title} artist={artist} style=""/>
     </div>
 
     <div className="workflow-page" hidden={step !== 'track'}>
