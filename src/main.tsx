@@ -812,7 +812,7 @@ function App() {
       {status && <small role="status">{status}</small>}
     </>}>
     <div className="workflow-page" hidden={step !== 'project'}>
-      <FirstReleaseGuide hasTrack={track !== null}/>
+      <FirstReleaseGuide hasTrack={track !== null} onNavigate={go}/>
       <ReleaseCommandCenter hasTrack={track !== null} artist={artist} title={title} hasAnalysis={analysis !== null}/>
       <section aria-label="Audio file and artist">
         <h2>Audio file and artist</h2>
