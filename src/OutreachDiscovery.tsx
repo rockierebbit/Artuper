@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import {findOutreach, instagramHandle, type DirectoryEntry, type OutreachKind, type OutreachRoute} from './outreachDirectory';
 import {searchAudiusPlaylists} from './outreachLive';
+import PrivateLabelResearch from './PrivateLabelResearch';
+import {loadResearch, researchSearch} from './labelResearch';
 
 const kinds: Array<{id: OutreachKind; title: string}> = [
   {id: 'Label', title: 'Labels'},
@@ -26,11 +28,11 @@ function openLabel(entry: DirectoryEntry) {
   return entry.kind === 'Playlist' ? 'Open playlist' : 'Open label page';
 }
 
-function fitScore(entry: DirectoryEntry, match: number, kind: OutreachKind) {
-  const style = match === 3 ? 55 : match === 2 ? 42 : match === 1 ? 28 : 18;
-  const route = entry.route === 'submission' ? 35 : entry.route === 'editorial' ? 30 : entry.route === 'instagram' ? 25 : 8;
-  const type = kind === 'Label' ? 10 : kind === 'Playlist' ? 7 : 5;
-  return Math.min(99, style + route + type);
+function matchLabel(match: number, entry: DirectoryEntry) {
+  if (match === 3) return 'Direct style match';
+  if (match === 2) return 'Name match';
+  if (match === 1) return 'Related style · review';
+  return entry.privateResearch ? 'Imported lead' : 'Not style-ranked';
 }
 
 function AudiusDiscovery({term}: {term: string}) {
@@ -107,11 +109,13 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
   const [query, setQuery] = useState<string | null>(null);
   const [routeOnly, setRouteOnly] = useState(false);
   const [topOnly, setTopOnly] = useState(false);
+  const [includeAdjacent, setIncludeAdjacent] = useState(true);
+  const [imported, setImported] = useState(loadResearch);
   const [expandedKey, setExpandedKey] = useState('');
   const term = query ?? style;
-  const displayKey = JSON.stringify([kind, term, routeOnly, topOnly]);
-  const matches = findOutreach(kind, term, routeOnly && kind !== 'DJ');
-  const rankedMatches = topOnly ? matches.filter(result => fitScore(result.entry, result.match, kind) >= 70) : matches;
+  const displayKey = JSON.stringify([kind, term, routeOnly, topOnly, includeAdjacent, imported.length]);
+  const matches = findOutreach(kind, term, routeOnly && kind !== 'DJ', includeAdjacent, imported);
+  const rankedMatches = topOnly ? matches.filter(result => result.match === 3) : matches;
   const hasStyleMatch = matches.some(result => result.entry.route !== 'editorial');
   const submissionCount = rankedMatches.filter(result => result.entry.route === 'submission').length;
   const shown = displayKey === expandedKey ? rankedMatches : rankedMatches.slice(0, 12);
@@ -122,19 +126,24 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
         aria-pressed={kind === item.id} onClick={() => onKind(item.id)}>{item.title}</button>)}
     </div>
     <label>Search by style or name<input type="search" value={term} maxLength={100}
-      placeholder={kind === 'DJ' ? 'e.g. Tech Trance or Brenak' : 'e.g. Tech Trance or Progressive Breaks'}
+      placeholder="e.g. Hard Trance / Neo Rave or a label name"
       onChange={event => setQuery(event.target.value)} /></label>
     <div className="workspace-inline-actions">
-      {['Tech Trance', 'Progressive Breaks', 'Melodic House'].map(tag => <button type="button" key={tag}
+      {['Peak Time Techno', 'Hard Techno', 'Hard Trance', 'Neo Rave', 'Schranz', 'Tech Trance', 'Progressive Breaks', 'Melodic House'].map(tag => <button type="button" key={tag}
         className="workspace-button-secondary" aria-pressed={tag.toLowerCase() === term.trim().toLowerCase()} onClick={() => setQuery(tag)}>{tag}</button>)}
       {query !== null && style && <button type="button" className="workspace-button-secondary" onClick={() => setQuery(null)}>Use project style</button>}
     </div>
+    {kind === 'Label' && <PrivateLabelResearch rows={imported} onChange={setImported} style={style}/>}
+    <label className="outreach-toggle">
+      <input type="checkbox" checked={includeAdjacent} onChange={event => setIncludeAdjacent(event.target.checked)}/> Expand to adjacent styles
+    </label>
     {kind !== 'DJ' && <label className="outreach-toggle">
       <input type="checkbox" checked={routeOnly} onChange={event => setRouteOnly(event.target.checked)}/> With a submission route
     </label>}
     <label className="outreach-toggle">
-      <input type="checkbox" checked={topOnly} onChange={event => setTopOnly(event.target.checked)}/> Top matches only
+      <input type="checkbox" checked={topOnly} onChange={event => setTopOnly(event.target.checked)}/> Direct style matches only
     </label>
+    <p className="outreach-method">Ranked by catalogue style tags, not audio similarity or likelihood of acceptance. Submission links are separate; check them before sending.</p>
     <p role="status">{rankedMatches.length} {rankedMatches.length === 1 ? 'result' : 'results'}{term.trim() ? ' for “' + term.trim() + '”' : ''}.
       {kind !== 'DJ' && ` ${submissionCount} with ${kind === 'Label' ? 'a demo route' : 'a curator submission route'}.`}</p>
     {term.trim() && !hasStyleMatch && <p>No style or name match in this directory. Search below to find more contacts.</p>}
@@ -145,16 +154,17 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
         return <article key={entry.name} className={'studio-item-card studio-item-card--source' + (saved ? ' studio-item-card--active' : '')}>
           <div className="outreach-badges">
             <span className="studio-card-status">{routeLabel(entry.route, entry.kind)}</span>
-            <small className="outreach-fit-score">{fitScore(entry, match, kind)}% fit</small>
-            {match === 3 && <small>Exact style</small>}
-            {match === 1 && <small>Related style</small>}
+            <small className="outreach-fit-score">{matchLabel(match, entry)}</small>
             {entry.djTier && <small>{entry.djTier}</small>}
           </div>
           <h4>{entry.name}</h4>
-          <p>{entry.evidence} <a href={entry.evidenceUrl} target="_blank" rel="noreferrer">Source</a></p>
+          <p>{entry.evidence} <a href={entry.evidenceUrl} target="_blank" rel="noreferrer">{entry.privateResearch ? 'Research link' : 'Source'}</a></p>
+          {entry.checkedAt && <small>Source reviewed {entry.checkedAt}; recheck before sending.</small>}
+          {entry.exactStyles.length > 0 && <p className="outreach-style-list">{entry.exactStyles.join(' · ')}</p>}
           <p><strong>{entry.route === 'submission' ? (kind === 'Label' ? 'How to send a demo' : 'How to submit') : 'Next step'}</strong> · {entry.guidance}</p>
           <div className="studio-card-actions">
-            <a href={entry.url} target="_blank" rel="noreferrer">{openLabel(entry)}</a>
+            <a href={entry.url} target="_blank" rel="noreferrer">{entry.privateResearch && entry.route === 'research' ? 'Research label' : openLabel(entry)}</a>
+            {entry.kind === 'Label' && <a href={researchSearch(entry.name, 'latest releases Beatport Bandcamp')} target="_blank" rel="noreferrer">Recent releases</a>}
             {handle && <a href={'https://ig.me/m/' + handle} target="_blank" rel="noreferrer">Open Instagram DM</a>}
             {ready && <button type="button" className="workspace-button-secondary" disabled={saved}
               aria-label={(saved ? 'On your list: ' : 'Add to list: ') + entry.name}

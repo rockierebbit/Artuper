@@ -1,6 +1,6 @@
 import {profileAudio,type MusicProfile} from './music';
 import {analyzeIntegratedLoudness} from './trackLoudness';
-export type AudioReport={duration:number; bpm:number|null; confidence:number; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile; lufs?:number|null; detectedStyle?:string};
+export type AudioReport={duration:number; bpm:number|null; confidence:number; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile; lufs?:number|null; detectedStyle?:string; musicTags?:{genre:string; mood:string; style:string; candidates:{label:string; votes:number; excerpts:number}[]}};
 const db=(v:number)=>20*Math.log10(Math.max(v,1e-8));
 function estimateTempo(samples: Float32Array, sampleRate: number) {
   const stride = 16;

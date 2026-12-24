@@ -215,7 +215,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
       </dl>
       {priorityTargets.length > 0 && <div className="outreach-priority-list">
         <strong>Priority shortlist</strong>
-        <ol>{priorityTargets.map(({target, score}) => <li key={target.id}><span>{displayName(target.name)}</span><small>{score}% priority · {stageLabel[target.stage]}</small></li>)}</ol>
+        <ol>{priorityTargets.map(({target, score}) => <li key={target.id}><span>{displayName(target.name)}</span><small>{score} priority points · {stageLabel[target.stage]}</small></li>)}</ol>
       </div>}
     </section>
     <OutreachDiscovery kind={category} style={styleTerm} ready={ready} onKind={value => {
@@ -224,7 +224,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
       setStatus('');
     }} hasContact={(entry: DirectoryEntry) => targets.some(target => target.name === entry.name && target.kind === entry.kind && target.url === webUrl(entry.url))}
       onAdd={entry => addTarget({
-        name: entry.name, kind: entry.kind, url: entry.url, route: entry.route, notes: entry.guidance,
+        name: entry.name, kind: entry.kind, url: entry.url, route: entry.route, notes: entry.evidence + "\n" + entry.guidance,
       })}/>
     <details>
       <summary>Add your own contact</summary>
@@ -258,7 +258,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
         <p>{kindLabel[target.kind]} · {route && routeLabel(route, target.kind) + ' · '}<a href={target.url} target="_blank" rel="noreferrer">{route === 'research' ? 'Open research link' : handle ? 'View Instagram profile' : 'Open contact link'}</a></p>
         <div className="studio-card-actions">
           <button type="button" className="workspace-button-secondary" disabled={checkingRoute === target.id} onClick={() => checkRoute(target)}>
-            {checkingRoute === target.id ? 'Opening link…' : 'Open and mark checked'}
+            {checkingRoute === target.id ? 'Opening link…' : 'Open for manual review'}
           </button>
           {target.routeCheckedAt && <small className="route-check-ok">
             {target.routeCheckText ?? 'Opened for manual check'} · {new Date(target.routeCheckedAt).toLocaleString()}

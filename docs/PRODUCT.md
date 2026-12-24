@@ -1,28 +1,23 @@
-# Artuper — product specification
+# Artuper — release intelligence and fan acquisition
 
-## Mission
-AI-powered music marketing focused on acquiring real fans and building an owned, consent-based audience rather than maximizing empty views.
+## Product direction
+Independent artists first: determine where each track belongs, research suitable labels and DJs, pursue a label release or plan independent distribution, then promote the release with authentic artist footage and build an owned audience. Live Builder for Ableton/Push is a separate application and is not part of Artuper.
 
-## MVP
-1. Artist onboarding and track upload.
-2. Audio analysis: tempo, mood and genre estimates, with confidence and artist confirmation.
-3. Market recommendations based on available evidence; distinguish estimates from measured data.
-4. Template-based promotional videos using artist-authorized assets.
-5. Smartlinks and conversion measurement.
-6. Meta and Google campaign drafts with explicit budget approval.
-7. Reporting and optimization within approved limits.
+## Current pilot (0.2)
+- Local project/audio storage and browser-side track analysis: tempo, key, loudness, dynamics, waveform, clip candidates.
+- Existing browser CLAP model for genre/mood suggestions. Independent genre and mood questions, multiple excerpts and tentative style candidates; artists can confirm/correct style and tempo. No claim of calibrated acoustic similarity.
+- Label, DJ and playlist directory. Direct and adjacent style matching ranked independently of submission availability; source links and manual research dates for the new techno-oriented records.
+- Private label research import (Markdown, TSV, JSON) and JSON backup export. Files remain in the browser. Evidence, route and dates are not automatically verified on import.
+- Track-specific outreach shortlist, review status, pitch drafts. No automatic demo submission or bulk mailing.
+- Existing video studio and campaign planning/drafts (no live ad credentials or spending).
 
-## Proposed architecture
-TypeScript frontend on Netlify, Supabase authentication and database, backend workers on Railway. Keep credentials server-side. No live ad spending without explicit approval. Provider API access and pricing must be verified before deployment.
+## Next milestones
+1. Validate track analysis on the artist's authorized test corpus against independent annotations. Test genre hierarchy, confusion among hard trance/techno/neo rave, tempo octave errors and repeatability. Measure before replacing CLAP; verify model/dependency licenses and hosting overhead before commercial release.
+2. Build an extensible, evidence-based label knowledge base: recent releases, dates, styles, imprint, geography, official submission status, and multiple source links. Separate documented catalogue match, audio-match estimates and submission eligibility. Include related styles rather than restricting to a top-N. Coverage and data freshness should be visible; no claim of every label worldwide.
+3. Research provider permissions: MusicBrainz public web service is free for non-commercial use only (https://musicbrainz.org/doc/MusicBrainz_API/FAQ), so do not integrate a commercial API without terms review and owner approval. Evaluate alternative licensed/API or open-data catalogue sources. No scraping behind login or access barriers.
+4. Artist-provided videos: reusable vertical templates, typography, colour/brand and selected audio clips, not automatically generated video footage.
+5. Fan acquisition: smartlinks, opt-in landing pages, consent, attribution, campaign drafts and controlled tests on Meta/Instagram and Google/YouTube. Paid launches require explicit budget approval. Optimize for qualified visits, returning listeners, follows and signups; avoid vanity-only metrics.
+6. Pilot with KAZAYSKY before paid integrations or multi-artist accounts. SIGNAL 48 label/collective workflows can be considered later.
 
-## Pilot
-KAZAYSKY. Measure meaningful engagement, qualified visits and fan acquisition rather than views alone.
-
-## Later phases
-Consent-based email CRM, landing pages, billing and multi-artist accounts.
-
-## Implementation order
-Foundation and onboarding; upload and analysis; smartlinks; creative generation; campaign integrations; pilot and optimization.
-
-## Status
-Specification only. No application, deployment or advertising integrations implemented yet.
+## Cost policy
+No new paid API or subscription in the current release. Browser compute and local storage first. Verify all third-party terms before commercial distribution; evaluate paid services only when measurable limitations justify them, with explicit budget approval.

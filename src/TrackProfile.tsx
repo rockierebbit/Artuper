@@ -68,10 +68,10 @@ export default function TrackProfileEditor({file, onChange}: {
       const value = {style: style.trim(), bpm: bpm ? Number(bpm) : null};
       if (value.style || value.bpm !== null) apply(value);
     }}>
-      <label>Genre or subgenre<input value={style} onChange={event => {
+      <label>Genre or subgenres<input value={style} onChange={event => {
         setStyle(event.target.value);
         setStatus('');
-      }} placeholder="e.g. Progressive Breaks" maxLength={100} disabled={!ready}/></label>
+      }} placeholder="e.g. Hard Trance / Neo Rave" maxLength={100} disabled={!ready}/></label>
       <label>Known tempo (BPM)<input type="number" min={30} max={300} step="any" value={bpm} onChange={event => {
         setBpm(event.target.value);
         setStatus('');

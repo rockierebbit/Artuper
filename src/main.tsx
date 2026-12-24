@@ -279,8 +279,8 @@ async function createSpectrogram(file: File) {
 
 const subgenres: Record<string, string[]> = {
   breakbeat: ['progressive breaks', 'nu skool breaks', 'electro breaks'],
-  techno: ['melodic techno', 'peak-time techno', 'hypnotic techno', 'industrial techno', 'hard techno', 'minimal techno', 'dub techno', 'acid techno', 'Detroit techno'],
-  trance: ['progressive trance', 'uplifting trance', 'psytrance', 'tech trance', 'hard trance', 'vocal trance'],
+  techno: ['melodic techno', 'peak-time techno', 'hypnotic techno', 'industrial techno', 'hard techno', 'minimal techno', 'dub techno', 'acid techno', 'Detroit techno', 'Schranz', 'hardgroove', 'raw techno', 'dark techno', 'psy-techno'],
+  trance: ['progressive trance', 'uplifting trance', 'psytrance', 'tech trance', 'hard trance', 'vocal trance', 'acid trance', 'neo rave', 'hard dance', 'hard bounce'],
   house: ['deep house', 'progressive house', 'tech house', 'acid house', 'afro house', 'organic house', 'melodic house'],
   'drum and bass': ['liquid drum and bass', 'neurofunk', 'jungle', 'jump-up drum and bass'],
   ambient: ['dark ambient', 'drone ambient', 'ambient techno'],
@@ -306,7 +306,7 @@ const discogsStyles: Record<string, string[]> = {
   "Stage & Screen": ["Musical","Score","Soundtrack","Theme"],
 };
 
-type MusicTags = {genre: string; mood: string; style: string};
+type MusicTags = NonNullable<AudioReport['musicTags']>;
 type AudioClassifier = (samples: Float32Array, labels: string[], options: {hypothesis_template: string}) => Promise<{label: string; score: number}[]>;
 let classifier: Promise<AudioClassifier> | undefined;
 
@@ -337,8 +337,11 @@ async function classifyMusic(file: File): Promise<MusicTags> {
       for (let i = 0; i < length; i++) samples[i] += channel[start + i] / channels.length;
     }
     excerpts.push(samples);
-    for (const {score, label} of await predict(samples, [...genres, ...moods], options)) {
-      scores.set(label, (scores.get(label) ?? 0) + score);
+    // Genre and mood are independent questions; do not make them compete in one softmax.
+    for (const labels of [genres, moods]) {
+      for (const {score, label} of await predict(samples, labels, options)) {
+        scores.set(label, (scores.get(label) ?? 0) + score);
+      }
     }
   }
   function suggest(labels: string[], fallback: string, showAlternatives = false) {
@@ -356,13 +359,14 @@ async function classifyMusic(file: File): Promise<MusicTags> {
   }
   const genre = suggest(genres, 'other music', true);
   const mood = suggest(moods, 'neutral');
-  if (!Object.hasOwn(discogsStyles, genre)) return {genre, mood, style: 'Unclear'};
-  const comparisonFamilies = [genre];
+  const comparisonFamilies = genre.replace(' (tentative)', '').split(' / ').filter(family => Object.hasOwn(discogsStyles, family));
+  if (!comparisonFamilies.length) return {genre, mood, style: 'Unclear', candidates: []};
   const candidates = [...new Set(comparisonFamilies.flatMap(family => [
     ...discogsStyles[family],
     ...(family === 'Electronic' ? Object.values(subgenres).flat() : []),
   ]).map(style => style.toLowerCase()))];
-  let style = 'No supported subgenre match';
+  let style = 'Unclear';
+  let alternatives: MusicTags['candidates'] = [];
   if (candidates.length) {
     const labels = [...candidates, ...comparisonFamilies];
     const totals = new Map<string, number>();
@@ -373,15 +377,17 @@ async function classifyMusic(file: File): Promise<MusicTags> {
       for (const {label, score} of ranked) totals.set(label, (totals.get(label) ?? 0) + score);
     }
     const score = (label: string) => totals.get(label) ?? 0;
-    const [first, second] = candidates.filter(label => score(label) > 0).sort((a, b) => score(b) - score(a));
+    const ordered = candidates.filter(label => score(label) > 0).sort((a, b) => score(b) - score(a));
+    const [first, second] = ordered;
+    alternatives = ordered.slice(0, 3).map(label => ({label, votes: votes.get(label) ?? 0, excerpts: excerpts.length}));
     if (first) {
       const alternative = second && score(first) < 1.2 * score(second) ? ' / ' + second : '';
       const broadMatch = comparisonFamilies.some(family => score(family) >= score(first));
-      const agreement = (votes.get(first) ?? 0) >= 2;
+      const agreement = (votes.get(first) ?? 0) >= Math.floor(excerpts.length / 2) + 1;
       style = broadMatch || !agreement || alternative ? 'Unclear' : first;
     }
   }
-  return {genre, mood, style};
+  return {genre, mood, style, candidates: alternatives};
 }
 
 type Clip = AudioReport['profile']['clips'][number];
@@ -403,7 +409,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
   const [spectrum, setSpectrum] = useState('');
   const [discogs, setDiscogs] = useState('');
   const localModel = location.origin === 'http://127.0.0.1:8765';
-  const [tags, setTags] = useState<MusicTags | null>(null);
+  const [tags, setTags] = useState<MusicTags | null>(initialReport?.musicTags ?? null);
   const [tagStatus, setTagStatus] = useState('');
   const [showSpectrum, setShowSpectrum] = useState(true);
   const [report, setReport] = useState<AudioReport | null>(initialReport);
@@ -490,13 +496,13 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
         try {
           const suggestions = await classifyMusic(file);
           setTags(suggestions);
-          const detectedStyle = [suggestions.style, suggestions.genre].find(value => value && value !== 'Unclear');
-          if (detectedStyle) setReport(previous => previous ? {...previous, detectedStyle} : previous);
+          const detectedStyle = suggestions.style !== 'Unclear' ? suggestions.style : undefined;
+          setReport(previous => previous ? {...previous, detectedStyle, musicTags: suggestions} : previous);
           setTagStatus('');
         } catch (error) {
           classifier = undefined;
           console.error('Artuper genre analysis failed', error);
-          setTagStatus('Could not identify a genre. You can run the analysis again.');
+          setTagStatus('The local genre model could not load or run. Audio measurements are still available. Confirm the style manually or retry on a desktop browser.');
         }
       }
     } catch (e) {
@@ -656,8 +662,9 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
           {localModel ? <><dt>Styles suggested by Discogs‑EffNet</dt><dd><pre style={{whiteSpace: 'pre-wrap'}}>{discogs || '—'}</pre></dd></> : <>
           <dt>Suggested genre</dt><dd>{tags?.genre ?? '—'}</dd>
           <dt>Suggested subgenre</dt><dd>{tags?.style ?? '—'}</dd>
+          {tags?.candidates?.length ? <><dt>Other style candidates</dt><dd>{tags.candidates.map(item => <div key={item.label}>{item.label} · top result in {item.votes}/{item.excerpts} excerpts</div>)}<small>Model suggestions, not calibrated probabilities. Confirm the genre before sending demos.</small></dd></> : null}
           <dt>Suggested mood</dt><dd>{tags?.mood ?? '—'}</dd>
-          <dt>Similar artists</dt><dd>Reference catalogue unavailable</dd></>}
+          <dt>Audio comparison to artists</dt><dd>Not yet supported</dd></>}
         </dl>
         {tagStatus && <p role="status">{tagStatus}</p>}
         <details>
@@ -858,7 +865,7 @@ function App() {
     <div className="workflow-page" hidden={step !== 'outreach'}>
       {track && <>
         {!corrections?.style && <p>For more relevant suggestions, <button type="button" onClick={showEditor}>confirm the track’s genre</button>.</p>}
-        <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style ?? analysis?.detectedStyle} clip={selectedClip}/>
+        <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style || analysis?.detectedStyle || analysis?.musicTags?.candidates?.map(item => item.label).join(' / ')} clip={selectedClip}/>
       </>}
       {!track && step === 'outreach' && <section className="release-outreach" aria-labelledby="outreach">
         <h2 id="outreach">Browse demo and promo contacts</h2>

@@ -11,6 +11,8 @@ export type DirectoryEntry = {
   evidence: string;
   evidenceUrl: string;
   guidance: string;
+  checkedAt?: string;
+  privateResearch?: boolean;
   djTier?: 'Specialist' | 'Established';
 };
 
@@ -188,7 +190,7 @@ const djs: DirectoryEntry[] = [
   },
 ];
 
-export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion];
+export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion];
 
 export function instagramHandle(value: string) {
   try {
@@ -201,29 +203,31 @@ export function instagramHandle(value: string) {
   }
 }
 
-function normalized(value: string) {
-  const key = value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-  if (key === 'progressivebreakbeat') return 'progressivebreaks';
-  if (key === 'melodichousetechno' || key === 'melodichouseandtechno') return 'melodichouse';
-  return key;
-}
-
-export function findOutreach(kind: OutreachKind, query: string, routeOnly: boolean) {
-  const normalizedQuery = normalized(query);
-  return outreachDirectory.flatMap((entry, order) => {
+export function findOutreach(kind: OutreachKind, query: string, routeOnly: boolean, includeAdjacent = true, imported: DirectoryEntry[] = []) {
+  const terms = termsFor(query);
+  const original = normalizeStyle(query);
+  const privateByName = new Map(imported.map(row => [normalizeStyle(row.name), row]));
+  const catalog = [...outreachDirectory.map(entry => {
+    const own = entry.kind === 'Label' ? privateByName.get(normalizeStyle(entry.name)) : undefined;
+    return own ? {...entry, relatedStyles: [...(entry.relatedStyles ?? []), ...(own.relatedStyles ?? [])],
+      evidence: entry.evidence + ' Your imported reference: ' + own.evidence} : entry;
+  }), ...imported.filter(row => !outreachDirectory.some(entry => entry.kind === row.kind && normalizeStyle(entry.name) === normalizeStyle(row.name)))];
+  return catalog.flatMap((entry, order) => {
     if (entry.kind !== kind || (routeOnly && entry.route === 'research')) return [];
-    const match = !normalizedQuery ? 0
-      : entry.exactStyles.some(style => normalized(style) === normalizedQuery) ? 3
-      : [entry.name, instagramHandle(entry.url)].some(value => normalized(value).includes(normalizedQuery)) ? 2
-      : [...entry.exactStyles, ...(entry.relatedStyles ?? [])].some(style => {
-        const key = normalized(style);
-        return key === normalizedQuery || (normalizedQuery.length >= 4 && key.includes(normalizedQuery));
-      }) ? 1 : 0;
-    if (normalizedQuery && !match && entry.route !== 'editorial') return [];
+    const exact = entry.exactStyles.map(normalizeStyle);
+    const related = (entry.relatedStyles ?? []).map(normalizeStyle);
+    const match = !terms.length ? 0
+      : terms.some(term => exact.includes(term)) ? 3
+      : original && [entry.name, instagramHandle(entry.url)].some(value => normalizeStyle(value).includes(original)) ? 2
+      : terms.some(term => related.includes(term)) ? 1
+      : includeAdjacent && terms.some(term => [...exact,...related].some(style => adjacent(term, style))) ? 1 : 0;
+    if (terms.length && !match && entry.route !== 'editorial') return [];
     return [{entry, match, order}];
-  }).sort((a, b) => Number(a.entry.route === 'research') - Number(b.entry.route === 'research') || b.match - a.match
+  }).sort((a, b) => b.match - a.match || Number(a.entry.route === 'research') - Number(b.entry.route === 'research')
       || Number(a.entry.djTier === 'Established') - Number(b.entry.djTier === 'Established') || a.order - b.order);
 }
+import {technoLabels} from './technoLabels';
+import {normalizeStyle, termsFor, adjacent} from './styleMatching';
 import {outreachDjExpansion} from './outreachDjExpansion';
 import {outreachLabelExpansion} from './outreachLabelExpansion';
 import {playlistExpansion} from './outreachPlaylistExpansion';
