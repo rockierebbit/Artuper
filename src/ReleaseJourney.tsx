@@ -61,13 +61,14 @@ type Props = {
   busy: boolean;
   title: string;
   saveAction?: ReactNode;
+  demoAction?: ReactNode;
   completed: Partial<Record<JourneyStep, boolean>>;
   onStep: (step: JourneyStep) => void;
   children: ReactNode;
 };
 
 export default function ReleaseJourney({
-  step, path, hasTrack, hasClip, busy, title, saveAction, completed, onStep, children,
+  step, path, hasTrack, hasClip, busy, title, saveAction, demoAction, completed, onStep, children,
 }: Props) {
   const current = stages[step];
   const activeIndex = path.indexOf(step);
@@ -95,6 +96,7 @@ export default function ReleaseJourney({
       <button type="button" className="workspace-brand" onClick={() => onStep('project')} aria-label="Artuper, back to your project">artuper<span>.</span></button>
       <span className="workspace-title">{title || 'Release studio'}</span>
       {!path.includes('outreach') && <button type="button" className="workspace-button-secondary" onClick={() => onStep('outreach')}>Browse outreach</button>}
+      {demoAction}
       {saveAction && <div className="workspace-actions">{saveAction}</div>}
     </header>
     <nav className="workflow-nav" aria-label="Release workflow">

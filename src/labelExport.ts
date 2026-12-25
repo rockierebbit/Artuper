@@ -1,6 +1,6 @@
 import type {DirectoryEntry} from './outreachDirectory';
 type Result={entry:DirectoryEntry;match:number;matchedTag:string;matchBasis:string};
-function csvCell(value:unknown){
+export function csvCell(value:unknown){
   let text=String(value??'');
   // Imported labels/notes may contain spreadsheet formulas. Export as text.
   if(/^[\s\u0000-\u001f]*[=+@-]/.test(text))text="'"+text;

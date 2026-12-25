@@ -10,6 +10,7 @@ import type {OutreachKind} from './outreachDirectory';
 import ReleaseOutreach from './ReleaseOutreach';
 import ReleaseProjectsPanel from './ReleaseProjectsPanel';
 import useReleaseWorkspace from './useReleaseWorkspace';
+import DemoPack from './DemoPack';
 import ReleaseJourney, {PromotionDirection, hashForStep, journeyPath, stepFromHash, type JourneyStep} from './ReleaseJourney';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -808,6 +809,7 @@ function App() {
   const [profile, setProfile] = useState<{revision: number; value: TrackCorrections | null} | null>(null);
   const [videoPlan, setVideoPlan] = useState<{revision: number; value: CreativeSelection} | null>(null);
   const [requestedStep, setRequestedStep] = useState(() => stepFromHash(location.hash));
+  const [demoMode,setDemoMode]=useState(location.hash==='#demo-pack');
   const [guestCategory, setGuestCategory] = useState<OutreachKind>('Label');
   const [showProfileEditor, setShowProfileEditor] = useState(location.hash === '#confirmed-track-profile');
   const step = track || requestedStep === 'outreach' ? requestedStep : 'project';
@@ -826,6 +828,7 @@ function App() {
   React.useEffect(() => {
     function restoreStep() {
       const hash = location.hash;
+      setDemoMode(hash==='#demo-pack');
       if (hash === '#confirmed-track-profile') setShowProfileEditor(true);
       setRequestedStep(stepFromHash(hash));
     }
@@ -842,6 +845,7 @@ function App() {
     const hash = hashForStep(destination);
     if (location.hash !== hash) history.pushState(null, '', hash);
     setRequestedStep(destination);
+    setDemoMode(false);
   }
 
   function loadCreative(selection: CreativeSelection) {
@@ -860,13 +864,14 @@ function App() {
     {clipTime && <div className="workflow-stat"><dt>Clip</dt><dd>{clipTime}</dd></div>}
   </dl>;
 
-  return <ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
+  return <><div hidden={demoMode}><ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
     busy={busy} title={title} completed={{project: project !== null, track: selectedClip !== null, direction: Boolean(direction), campaign: draft && canDraft}}
-    onStep={go} saveAction={track && step !== 'project' && <>
+    onStep={go} demoAction={<button type="button" className="workspace-button-secondary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Demo Pack (3 tracks)</button>} saveAction={track && step !== 'project' && <>
       <button type="button" className="workspace-button-secondary" disabled={!dirty || busy} onClick={() => void save()}>{dirty ? 'Save release' : 'Release saved'}</button>
       {status && <small role="status">{status}</small>}
     </>}>
     <div className="workflow-page" hidden={step !== 'project'}>
+      <section className="studio-item-card"><h2>Pitch three tracks together</h2><p>Analyse a three-track playlist and find shared label and DJ matches.</p><button className="workspace-button-primary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Open Demo Pack</button></section>
       <FirstReleaseGuide hasTrack={track !== null} onNavigate={go}/>
       <ReleaseCommandCenter hasTrack={track !== null} artist={artist} title={title} hasAnalysis={analysis !== null}/>
       <section aria-label="Audio file and artist">
@@ -962,6 +967,6 @@ function App() {
         {path.includes('video') && <button type="button" onClick={() => go('video')}>Open Video Studio</button>}
       </div>
     </div>
-  </ReleaseJourney>;
+  </ReleaseJourney></div><div hidden={!demoMode}><DemoPack active={demoMode} classify={classifyMusic} onBack={()=>{go('project');window.scrollTo(0,0)}}/></div></>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

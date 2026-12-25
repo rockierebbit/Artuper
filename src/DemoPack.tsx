@@ -1,0 +1,136 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {analyzeAudio,type AudioReport} from './audio';
+import {labelResearchStyle} from './analysisEvidence';
+import {loadResearch,safeWebUrl} from './labelResearch';
+import {rankDemoPack,makeDemoPackCsv,packMatchText,isSoundCloudPlaylistUrl} from './demoPackRanking';
+import type {OutreachKind} from './outreachDirectory';
+import './demo-pack.css';
+
+type Tags=NonNullable<AudioReport['musicTags']>;
+type Track={file:File;title:string;style:string;confirmed:boolean;report?:AudioReport;tags?:Tags;status:string;error?:string};
+type Props={classify:(file:File,progress:(message:string)=>void,isActive:()=>boolean)=>Promise<Tags>;onBack:()=>void;active:boolean};
+const displayDuration=(seconds:number)=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
+export default function DemoPack({classify,onBack,active}:Props){
+  const [tracks,setTracks]=useState<Track[]>([]);
+  const [artist,setArtist]=useState('');
+  const [playlist,setPlaylist]=useState('');
+  const [release,setRelease]=useState('unreleased');
+  const [running,setRunning]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [kind,setKind]=useState<OutreachKind>('Label');
+  const [adjacent,setAdjacent]=useState(true);
+  const [routeOnly,setRouteOnly]=useState(false);
+  const [allOnly,setAllOnly]=useState(false);
+  const [showAll,setShowAll]=useState(false);
+  const [imported,setImported]=useState(loadResearch);
+  const alive=useRef(true);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false};},[]);
+  useEffect(()=>{if(active)setImported(loadResearch());},[active]);
+  const profile=tracks.map(({title,style,confirmed})=>({title,style,confirmed}));
+  const known=tracks.filter(t=>t.style.trim()).length;
+  const results=useMemo(()=>rankDemoPack(profile,kind,imported,adjacent),[tracks,kind,imported,adjacent]);
+  const filtered=results.filter(row=>(!routeOnly||(row.entry.route==='submission'||row.entry.route==='instagram'))&&(!allOnly||row.coverage===3&&tracks.length===3&&known===3));
+  const shown=showAll?filtered:filtered.slice(0,12);
+  const patch=(index:number,change:Partial<Track>)=>setTracks(previous=>previous.map((t,i)=>i===index?{...t,...change}:t));
+  function choose(files:FileList|null){
+    if(!files)return;
+    const list=Array.from(files);
+    if(list.length!==3){setNotice('Choose exactly three WAV, MP3 or FLAC files at once. Your existing pack is unchanged.');return;}
+    if(list.some(f=>!f.size||f.size>100*1024*1024)){setNotice('Each audio file must be nonempty and under 100 MB.');return;}
+    setTracks(list.map(file=>({file,title:file.name.replace(/\.[^.]+$/,''),style:'',confirmed:false,status:'Ready to analyse'})));
+    setNotice('Three files ready. Start audio analysis or enter known genres below.');setAllOnly(false);
+  }
+  async function analyse(indexes:number[]){
+    if(running)return;
+    setRunning(true);setNotice('');
+    let incomplete=0;
+    try{
+      for(const index of indexes){
+        if(!alive.current)break;
+        const t=tracks[index];
+        patch(index,{status:'Measuring audio…',error:undefined});
+        let report=t.report;
+        try{
+          if(!report)report=await analyzeAudio(t.file);
+          if(!alive.current)return;
+          patch(index,{report,status:'Measuring style…'});
+          const tags=await classify(t.file,message=>{if(alive.current)patch(index,{status:message});},()=>alive.current);
+          if(!alive.current)return;
+          const style=labelResearchStyle(t.confirmed?t.style:undefined,tags.style,tags.candidates);
+          patch(index,{report,tags,style:t.confirmed?t.style:style,status:style?'Analysis complete — check genre':'No reliable genre suggestion'});
+          if(!style)incomplete++;
+        }catch(error){
+          if(!alive.current)return;
+          incomplete++;
+          patch(index,{status:report?'Technical measurements ready; genre model unavailable':'Audio analysis failed',error:error instanceof Error?error.message:'Try another audio file or enter the genre manually.'});
+        }
+      }
+      if(alive.current)setNotice(incomplete?'Some analysis is incomplete. You can enter or confirm a style and retry individual tracks.':'Analysis finished. Confirm the genre estimates before researching submissions.');
+    }finally{if(alive.current)setRunning(false);}
+  }
+  function exportRows(){
+    const allKinds=(['Label','DJ','Playlist'] as const).flatMap(k=>rankDemoPack(profile,k,imported,adjacent));
+    const blob=new Blob([makeDemoPackCsv(allKinds,profile)],{type:'text/csv;charset=utf-8'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='artuper-demo-pack-contacts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  const pitch=playlist.trim()&&isSoundCloudPlaylistUrl(playlist)&&artist.trim()&&tracks.length===3?[
+    'Hi,', '', `I'm ${artist.trim()}, and I'd like to share a private three-track ${release==='unreleased'?'unreleased demo':'promo'} playlist for your consideration.`,
+    '',...tracks.map((t,i)=>`${i+1}. ${t.title}`),'',playlist.trim(),'',
+    release==='unreleased'?'If any of these tracks fits your catalogue or sets, I would love to hear your feedback.':'If any track fits your sets or programming, I would love to hear your feedback.',
+    '', 'Thanks for listening!',artist.trim()
+  ].join('\n'):'';
+  return <main className="workspace demo-pack">
+    <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Demo Pack</span><button className="workspace-button-secondary" onClick={onBack}>Release studio</button></header>
+    <article className="workflow-card">
+      <div className="workflow-heading"><h1>Three tracks. One demo pack.</h1><p className="workflow-question">Find labels and DJs for the whole playlist — or individual tracks.</p><p>Analyse each track, confirm its style and compare matches across the local catalogue. Audio stays on this device.</p></div>
+      <div className="workflow-content">
+        <section className="demo-pack-section"><h2>1. Your playlist</h2><div className="demo-pack-fields">
+          <label>Artist<input value={artist} onChange={e=>setArtist(e.target.value)} placeholder="Artist name"/></label>
+          <label>Private SoundCloud playlist<input type="url" value={playlist} onChange={e=>setPlaylist(e.target.value)} placeholder="https://soundcloud.com/…/sets/…"/></label>
+          <label>Release status<select value={release} onChange={e=>setRelease(e.target.value)}><option value="unreleased">All unreleased</option><option value="mixed">Mixed / already released</option></select></label>
+        </div>{playlist&&!isSoundCloudPlaylistUrl(playlist)&&<p role="status">Use a SoundCloud playlist or share link. Short links are not checked automatically.</p>}
+        <label>Choose three audio files (up to 100 MB each)<input type="file" accept="audio/*,.wav,.mp3,.flac,.aif,.aiff" multiple disabled={running} onChange={e=>{choose(e.target.files);e.currentTarget.value='';}}/></label>
+        <div className="workspace-inline-actions"><button className="workspace-button-primary" disabled={running||tracks.length!==3} onClick={()=>void analyse([0,1,2])}>{running?'Analysing pack…':'Analyse all three tracks'}</button></div>
+        <p><small>The first local model download may be slow. Unmastered demos are accepted. This screen does not upload files or send messages; results are held in this tab until it is reloaded.</small></p>
+        {notice&&<p role="status">{notice}</p>}</section>
+        {!!tracks.length&&<section className="demo-pack-section"><h2>2. Individual track analyses</h2><div className="demo-pack-tracks">
+          {tracks.map((t,i)=><div className="studio-item-card" key={t.file.name+'-'+i}>
+            <label>Track {i+1} title<input value={t.title} disabled={running} onChange={e=>patch(i,{title:e.target.value})}/></label>
+            <p className="demo-pack-status" role="status">{t.status}</p>
+            {t.report&&<dl className="demo-pack-metrics"><div><dt>Duration</dt><dd>{displayDuration(t.report.duration)}</dd></div><div><dt>Estimated BPM</dt><dd>{t.report.bpm??'—'}</dd></div><div><dt>Estimated key</dt><dd>{t.report.profile.key??'—'}</dd></div><div><dt>LUFS-I (estimate)</dt><dd>{t.report.lufs==null?'—':t.report.lufs.toFixed(1)}</dd></div><div><dt>Peak dBFS</dt><dd>{t.report.peakDb.toFixed(1)}</dd></div><div><dt>Character</dt><dd>{t.report.profile.brightness}</dd></div></dl>}
+            {t.report?.tempoAmbiguous&&<p><small>Check tempo ambiguity: {t.report.tempoCandidates?.map(c=>c.bpm).join(', ')} BPM.</small></p>}
+            {t.tags&&<p><strong>Model suggestion:</strong> {t.tags.style} · {t.tags.mood}{t.tags.candidates.length>0&&<small> · {t.tags.candidates.map(c=>c.label+' ('+c.votes+'/'+c.excerpts+' excerpts)').join(', ')}</small>}</p>}
+            {t.error&&<p><small>{t.error}</small></p>}
+            <label>Style(s) for matching<input value={t.style} disabled={running} placeholder="e.g. Hard Trance / Neo Rave" onChange={e=>patch(i,{style:e.target.value,confirmed:false})}/></label>
+            <label className="demo-pack-check"><input type="checkbox" checked={t.confirmed} disabled={running||!t.style.trim()} onChange={e=>patch(i,{confirmed:e.target.checked})}/> Artist-confirmed style</label>
+            <button disabled={running} onClick={()=>void analyse([i])}>Analyse / retry track</button>
+          </div>)}
+        </div></section>}
+        <section className="demo-pack-section"><h2>3. Combined shortlist</h2>
+          <p>Match catalogue tags across each track; direct tags are stronger than related genres. These are research leads, not verified listening matches or confirmed open inboxes. Check recent releases and the current submission route before sending.</p>
+          <div className="workspace-inline-actions">{(['Label','DJ','Playlist'] as const).map(k=><button key={k} aria-pressed={kind===k} onClick={()=>{setKind(k);setShowAll(false)}}>{k==='DJ'?'DJs':k+'s'}</button>)}</div>
+          <div className="demo-pack-filters">
+            <label className="demo-pack-check"><input type="checkbox" checked={adjacent} onChange={e=>setAdjacent(e.target.checked)}/> Include adjacent genres</label>
+            <label className="demo-pack-check"><input type="checkbox" checked={routeOnly} onChange={e=>setRouteOnly(e.target.checked)}/> Listed demo or profile route only</label>
+            <label className="demo-pack-check"><input type="checkbox" checked={allOnly} disabled={known!==3} onChange={e=>setAllOnly(e.target.checked)}/> All three tracks match</label>
+          </div>
+          <p><strong>{filtered.length} {kind==='DJ'?'DJs':kind.toLowerCase()+'s'}</strong> · {known}/3 styles available · {tracks.filter(t=>t.confirmed).length}/3 confirmed{known===3?' · '+results.filter(r=>r.coverage===3).length+' match all three by catalogue tags':''}.</p>
+          <button disabled={!known} onClick={exportRows}>Export all labels, DJs and playlists (CSV)</button>
+          {kind==='Label'&&release!=='unreleased'&&<p>Some labels require unreleased material; identify released tracks before pitching.</p>}
+          {known===0&&<p>Add the three files and enter or analyse their styles to see relevant contacts.</p>}
+          {shown.map(row=><article className="studio-item-card demo-pack-result" key={row.entry.name}>
+            <div className="demo-pack-result-head"><h3>{row.entry.name}</h3><span>{row.coverage}/{tracks.length} tag matches · {row.direct} direct</span></div>
+            <ul>{row.tracks.map((match,i)=><li key={i}><strong>{tracks[i].title}:</strong> {packMatchText(match,tracks[i])}</li>)}</ul>
+            <p>{row.entry.evidence}</p>
+            <p><small>{row.entry.checkedAt?'Recorded source review: '+row.entry.checkedAt:'No recorded live route verification.'} {row.entry.guidance}</small></p>
+            <div className="demo-pack-links">{safeWebUrl(row.entry.url)&&<a href={row.entry.url} target="_blank" rel="noopener noreferrer">{row.entry.route==='submission'?'Listed submission link':row.entry.route==='instagram'?'DJ profile':'Research link'}</a>}{safeWebUrl(row.entry.evidenceUrl)&&<a href={row.entry.evidenceUrl} target="_blank" rel="noopener noreferrer">Catalogue/source</a>}</div>
+          </article>)}
+          {filtered.length>12&&<button onClick={()=>setShowAll(v=>!v)}>{showAll?'Show first 12':'Show all '+filtered.length+' matches'}</button>}
+        </section>
+        <section className="demo-pack-section"><h2>4. Prepare the pitch</h2><p>Make sure the recipient accepts multiple tracks. Test the private playlist link in a logged-out window. Adapt the opening to the recipient and their catalogue or sets.</p>
+          {pitch?<><textarea aria-label="Draft pitch" readOnly rows={12} value={pitch}/><button onClick={async()=>{try{await navigator.clipboard.writeText(pitch);setNotice('Pitch copied.');}catch{setNotice('Copy the text manually.');}}}>Copy pitch</button></>:<p>Enter the artist, playlist link and three tracks to draft a message.</p>}
+        </section>
+      </div>
+    </article>
+  </main>;
+}

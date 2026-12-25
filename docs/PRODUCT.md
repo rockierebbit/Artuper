@@ -25,3 +25,6 @@ Independent artists first: determine where each track belongs, research suitable
 
 ## Cost policy
 No new paid API or subscription in the current release. Browser compute and local storage first. Verify all third-party terms before commercial distribution; evaluate paid services only when measurable limitations justify them, with explicit budget approval.
+
+### Demo Pack
+Open `#demo-pack` to prepare a three-track SoundCloud pitch. Each file is analysed sequentially on-device using the existing technical and optional local genre model, and the artist can confirm or correct style tags. The shortlist is the union of genre-tag matches, ranked by track coverage and direct tags, not by an acoustic similarity or acceptance probability. Imported private label leads remain research leads. The CSV includes all matching labels, DJs and non-editorial playlists with individual track matches, source URLs and verification dates where recorded. It does not imply live submission availability, and the private playlist is never uploaded, fetched or sent by Artuper. Audio and pack results are tab-local and not yet persisted upon reload.
