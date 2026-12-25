@@ -78,10 +78,11 @@ function makePitch(target: Target, title: string, artist: string, style: string,
     : 'I’d like to share ' + release + cue + link + '\n\nThanks for considering it.';
 }
 
-export default function ReleaseOutreach({file, artist, style, clip}: {
+export default function ReleaseOutreach({file, artist, style, researchStyle, clip}: {
   file: File;
   artist: string;
   style?: string;
+  researchStyle?: string;
   clip?: {start: number; end: number} | null;
 }) {
   const [prefix, setPrefix] = useState('');
@@ -204,6 +205,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
   return <section className="release-outreach" aria-labelledby="outreach">
     <h2 id="outreach">Outreach directory</h2>
     <p>{title}{styleTerm ? ' · ' + styleTerm : ''}</p>
+    {!styleTerm && researchStyle && <p className="outreach-method">Searching with tentative style suggestions: {researchStyle}. Confirm your genre before including it in a pitch.</p>}
     <section className="outreach-cockpit" aria-labelledby="outreach-cockpit-title">
       <h3 id="outreach-cockpit-title">Submission cockpit</h3>
       <p><strong>Next action</strong> · {cockpitNext}</p>
@@ -218,7 +220,7 @@ export default function ReleaseOutreach({file, artist, style, clip}: {
         <ol>{priorityTargets.map(({target, score}) => <li key={target.id}><span>{displayName(target.name)}</span><small>{score} priority points · {stageLabel[target.stage]}</small></li>)}</ol>
       </div>}
     </section>
-    <OutreachDiscovery kind={category} style={styleTerm} ready={ready} onKind={value => {
+    <OutreachDiscovery kind={category} style={researchStyle || styleTerm} ready={ready} onKind={value => {
       setCategory(value);
       setKind(value);
       setStatus('');

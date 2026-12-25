@@ -17,6 +17,7 @@ import './style.css';
 import './workflow.css';
 import './studio-theme.css';
 import {analyzeAudio,type AudioReport} from './audio';
+import {chooseExcerptStarts,labelResearchStyle} from './analysisEvidence';
 const campaignPlans = {
   Meta: {
     audience: 'Start with listeners interested in your genre and similar artists. Focus on the locations where you already see listener activity.',
@@ -310,13 +311,25 @@ type MusicTags = NonNullable<AudioReport['musicTags']>;
 type AudioClassifier = (samples: Float32Array, labels: string[], options: {hypothesis_template: string}) => Promise<{label: string; score: number}[]>;
 let classifier: Promise<AudioClassifier> | undefined;
 
-async function classifyMusic(file: File): Promise<MusicTags> {
+async function classifyMusic(file: File, progress: (message:string)=>void = ()=>{}, isActive:()=>boolean = ()=>true): Promise<MusicTags> {
   const context = new OfflineAudioContext(1, 1, 48000);
   const audio = await context.decodeAudioData(await file.arrayBuffer());
   const length = Math.min(audio.length, 48000 * 10);
-  // Use three representative excerpts rather than letting an intro determine the profile.
-  const starts = [...new Set([0.25, 0.5, 0.75].map(fraction => Math.round((audio.length - length) * fraction)))];
   const channels = Array.from({length: audio.numberOfChannels}, (_, i) => audio.getChannelData(i));
+  // Estimate section energy using samples at a low rate. Quiet intros and silent
+  // gaps should not dominate the genre vote; retain spatial coverage.
+  const levels:number[]=[];
+  for(let second=0;second<Math.ceil(audio.duration);second++){
+    let power=0,count=0;
+    const start=second*audio.sampleRate,end=Math.min(audio.length,start+audio.sampleRate);
+    for(let i=start;i<end;i+=64){
+      for(const channel of channels){power+=channel[i]**2;count++;}
+    }
+    levels.push(Math.sqrt(power/Math.max(1,count)));
+  }
+  const starts = chooseExcerptStarts(levels,audio.duration).map(time=>Math.max(0,Math.min(audio.length-length,Math.round(time*audio.sampleRate))));
+  if(!starts.length)return {genre:'Unclear',mood:'Unclear',style:'Unclear',candidates:[]};
+  progress('Loading the local genre model. The first download may take a few minutes.');
   if (!classifier) {
     const moduleUrl = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0';
     classifier = import(/* @vite-ignore */ moduleUrl).then(({pipeline}) => pipeline('zero-shot-audio-classification', 'Xenova/clap-htsat-unfused', {device: 'wasm', dtype: 'q8', revision: 'c28f2883575e590e04d3146ff0713c2448d691ba'})).catch(error => {
@@ -325,13 +338,16 @@ async function classifyMusic(file: File): Promise<MusicTags> {
     });
   }
   const predict = await classifier;
+  const checkActive=()=>{if(!isActive())throw new DOMException('Track changed','AbortError');};
+  checkActive();
   // Discogs style vocabulary from the Essentia model metadata (400 classes).
   const genres = Object.keys(discogsStyles).concat('other music');
   const moods = ['energetic', 'euphoric', 'dark', 'dreamy', 'calm', 'melancholic', 'tense', 'playful', 'uplifting', 'neutral'];
   const scores = new Map<string, number>();
   const options = {hypothesis_template: 'A music track with a {} sound.'};
   const excerpts: Float32Array[] = [];
-  for (const start of starts) {
+  for (const [index,start] of starts.entries()) {
+    progress('Analysing genre and mood · excerpt '+(index+1)+' of '+starts.length);
     const samples = new Float32Array(length);
     for (const channel of channels) {
       for (let i = 0; i < length; i++) samples[i] += channel[start + i] / channels.length;
@@ -339,6 +355,7 @@ async function classifyMusic(file: File): Promise<MusicTags> {
     excerpts.push(samples);
     // Genre and mood are independent questions; do not make them compete in one softmax.
     for (const labels of [genres, moods]) {
+      checkActive();
       for (const {score, label} of await predict(samples, labels, options)) {
         scores.set(label, (scores.get(label) ?? 0) + score);
       }
@@ -348,18 +365,19 @@ async function classifyMusic(file: File): Promise<MusicTags> {
     const ranked = labels.map(label => ({label, score: scores.get(label) ?? 0})).sort((a, b) => b.score - a.score);
     const [first, second] = ranked;
     if (first.score <= 0) return 'Unclear';
-    if (showAlternatives && (first.label === fallback || second.label === fallback || first.score < second.score * 1.2)) {
+    if (first.label === fallback) return 'Unclear';
+    if (showAlternatives && (second.label === fallback || first.score < second.score * 1.2)) {
       const alternatives = ranked.filter(item => item.label !== fallback && item.score > 0).slice(0, 2);
       if (!alternatives.length) return 'Unclear';
       return alternatives.map(item => item.label).join(' / ') + ' (tentative)';
     }
-    if (first.label === fallback) return 'Unclear';
     if (first.score < second.score * 1.2) return second.label === fallback ? 'Unclear' : first.label + ' / ' + second.label;
     return first.label;
   }
   const genre = suggest(genres, 'other music', true);
   const mood = suggest(moods, 'neutral');
-  const comparisonFamilies = genre.replace(' (tentative)', '').split(' / ').filter(family => Object.hasOwn(discogsStyles, family));
+  const familyText = genre.replace(' (tentative)', '');
+  const comparisonFamilies = Object.keys(discogsStyles).filter(family=>familyText===family||familyText.startsWith(family+' / ')||familyText.endsWith(' / '+family));
   if (!comparisonFamilies.length) return {genre, mood, style: 'Unclear', candidates: []};
   const candidates = [...new Set(comparisonFamilies.flatMap(family => [
     ...discogsStyles[family],
@@ -368,10 +386,13 @@ async function classifyMusic(file: File): Promise<MusicTags> {
   let style = 'Unclear';
   let alternatives: MusicTags['candidates'] = [];
   if (candidates.length) {
-    const labels = [...candidates, ...comparisonFamilies];
+    const broadLabels = comparisonFamilies.map(family=>family.toLowerCase());
+    const labels = [...new Set([...candidates, ...broadLabels])];
     const totals = new Map<string, number>();
     const votes = new Map<string, number>();
-    for (const samples of excerpts) {
+    for (const [index,samples] of excerpts.entries()) {
+      progress('Comparing subgenres · excerpt '+(index+1)+' of '+excerpts.length);
+      checkActive();
       const ranked = await predict(samples, labels, {hypothesis_template: 'A music track in the style of {}.'});
       if (ranked[0]) votes.set(ranked[0].label, (votes.get(ranked[0].label) ?? 0) + 1);
       for (const {label, score} of ranked) totals.set(label, (totals.get(label) ?? 0) + score);
@@ -382,7 +403,7 @@ async function classifyMusic(file: File): Promise<MusicTags> {
     alternatives = ordered.slice(0, 3).map(label => ({label, votes: votes.get(label) ?? 0, excerpts: excerpts.length}));
     if (first) {
       const alternative = second && score(first) < 1.2 * score(second) ? ' / ' + second : '';
-      const broadMatch = comparisonFamilies.some(family => score(family) >= score(first));
+      const broadMatch = broadLabels.some(family => score(family) >= score(first));
       const agreement = (votes.get(first) ?? 0) >= Math.floor(excerpts.length / 2) + 1;
       style = broadMatch || !agreement || alternative ? 'Unclear' : first;
     }
@@ -462,20 +483,37 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
     return () => {current = false; setReadingSavedMetrics(false);};
   }, [active, file, savedReportNeedsMetrics]);
 
-  async function run() {
+  const autoStarted = React.useRef(false);
+  const running = React.useRef(false);
+  const alive = React.useRef(true);
+  React.useEffect(()=>{alive.current=true; return ()=>{alive.current=false};},[]);
+  React.useEffect(()=>{
+    if(active && !autoStarted.current && !report && !running.current){
+      autoStarted.current=true;
+      void run();
+    }
+  },[active]);
+  async function run(retryStyle = false) {
+    if(running.current)return;
+    running.current=true;
+    autoStarted.current=true;
     setBusy(true);
     setError('');
-    setSpectrum('');
-    setTags(null);
-    setDiscogs('');
-    setTagStatus('');
-    setPosition(0);
-    stopAt.current = null;
+    if(!retryStyle)setSpectrum('');
+    if(!retryStyle){setTags(null);setDiscogs('');}
+    setTagStatus(retryStyle ? 'Preparing genre analysis…' : 'Measuring tempo, key and loudness…');
+    if(!retryStyle){setPosition(0);stopAt.current=null;}
     try {
-      const result = await analyzeAudio(file);
-      setReport(result);
-      setClip(previous => previous && previous.end <= result.duration ? previous : result.profile.clips[0] ?? null);
-      setSpectrum(await createSpectrogram(file).catch(() => ''));
+      // Allow the loading state to paint before CPU-heavy local processing.
+      await new Promise<void>(resolve=>setTimeout(resolve,0));
+      const result = retryStyle && report ? report : await analyzeAudio(file);
+      if(!alive.current)return;
+      if(!retryStyle){
+        setReport(result);
+        setClip(previous => previous && previous.end <= result.duration ? previous : result.profile.clips[0] ?? null);
+        // Measurements are usable immediately. The spectrogram is optional.
+        void createSpectrogram(file).then(image=>{if(alive.current)setSpectrum(image)}).catch(()=>undefined);
+      }
       if (localModel) {
         setTagStatus('Identifying your track’s style…');
         try {
@@ -487,19 +525,21 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
         } catch (error) {
           setTagStatus(error instanceof Error ? error.message : 'Local analysis unavailable.');
         }
-      } else if (corrections?.style) {
+      } else if (corrections?.style && !retryStyle) {
         setTagStatus('Your campaign will use the confirmed style.');
       } else if (result.rmsDb < -60 || result.duration < 1) {
         setTagStatus('This audio is too quiet or too short to suggest a genre.');
       } else {
         setTagStatus('Identifying genre and mood. The first run downloads the model.');
         try {
-          const suggestions = await classifyMusic(file);
+          const suggestions = await classifyMusic(file,message=>{if(alive.current)setTagStatus(message);},()=>alive.current);
+          if(!alive.current)return;
           setTags(suggestions);
           const detectedStyle = suggestions.style !== 'Unclear' ? suggestions.style : undefined;
           setReport(previous => previous ? {...previous, detectedStyle, musicTags: suggestions} : previous);
           setTagStatus('');
         } catch (error) {
+          if(!alive.current)return;
           classifier = undefined;
           console.error('Artuper genre analysis failed', error);
           setTagStatus('The local genre model could not load or run. Audio measurements are still available. Confirm the style manually or retry on a desktop browser.');
@@ -507,8 +547,10 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read the audio file. Try a WAV or MP3.');
+      setTagStatus('');
     } finally {
-      setBusy(false);
+      running.current=false;
+      if(alive.current)setBusy(false);
     }
   }
 
@@ -581,16 +623,21 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
 
   return (
     <div>
-      <button className={report ? undefined : 'workspace-button-primary'} disabled={busy || readingSavedMetrics} onClick={run}>
+      <button className={report ? undefined : 'workspace-button-primary'} disabled={busy || readingSavedMetrics} onClick={()=>void run()}>
         {busy ? 'Analysing track…' : report ? 'Run analysis again' : 'Analyse track'}
       </button>
       {error && <p role="alert">{error}</p>}
+      {tagStatus && <p role="status">{tagStatus}</p>}
       {report && <div>
         <dl className="workflow-summary" aria-label="Track measurements">
           <div className="workflow-stat"><dt>Tempo</dt><dd>{tempoText}</dd></div>
           <div className="workflow-stat"><dt>Estimated key</dt><dd>{keyText}</dd></div>
           <div className="workflow-stat"><dt>Integrated loudness</dt><dd>{lufsText}</dd></div>
         </dl>
+        {!corrections?.bpm && report.tempoCandidates && report.tempoCandidates.length>1 && <p className="outreach-method">
+          {report.tempoAmbiguous ? 'Half/double-time interpretation may be ambiguous. ' : 'Other supported tempo estimates: '}
+          {report.tempoCandidates.slice(1).map(c=>c.bpm+' BPM').join(' · ')}. Confirm the tempo if you know it.
+        </p>}
         <h3>Preview the suggested clips</h3>
         <p>Choose a clip near a memorable moment, such as a bass entry or drop. Drag the selection to move it, or use the sliders to set its start and end.</p>
         {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Show waveform' : 'Show spectrogram'}</button>}
@@ -666,7 +713,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
           <dt>Suggested mood</dt><dd>{tags?.mood ?? '—'}</dd>
           <dt>Audio comparison to artists</dt><dd>Not yet supported</dd></>}
         </dl>
-        {tagStatus && <p role="status">{tagStatus}</p>}
+        {!localModel && !busy && <button type="button" onClick={()=>void run(true)}>{tags ? 'Recheck genre only' : 'Run genre analysis'}</button>}
         <details>
           <summary>Analysis details</summary>
           <dl>
@@ -773,6 +820,7 @@ function App() {
   const campaignBudget = Number(budget);
   const canDraft = Boolean(track && artist.trim() && budget !== '' && Number.isFinite(campaignBudget) && campaignBudget >= 0 && campaignBudget <= 100000);
   const tempo = corrections?.bpm ?? analysis?.bpm;
+  const researchStyle=labelResearchStyle(corrections?.style,analysis?.detectedStyle,analysis?.musicTags?.candidates);
   const clipTime = selectedClip ? timestamp(selectedClip.start) + '–' + timestamp(selectedClip.end) : '';
 
   React.useEffect(() => {
@@ -806,8 +854,8 @@ function App() {
     go('track');
   }
 
-  const trackSummary = (clipTime || tempo || corrections?.style) && <dl className="workflow-summary">
-    {corrections?.style && <div className="workflow-stat"><dt>Style</dt><dd>{corrections.style}</dd></div>}
+  const trackSummary = (clipTime || tempo || researchStyle) && <dl className="workflow-summary">
+    {researchStyle && <div className="workflow-stat"><dt>{corrections?.style?'Confirmed style':'Tentative style'}</dt><dd>{researchStyle}</dd></div>}
     {tempo && <div className="workflow-stat"><dt>Tempo</dt><dd>{tempo} BPM</dd></div>}
     {clipTime && <div className="workflow-stat"><dt>Clip</dt><dd>{clipTime}</dd></div>}
   </dl>;
@@ -851,7 +899,7 @@ function App() {
           initialReport={analysis} initialClip={selectedClip} corrections={corrections} active={step === 'track'}/>
         <details open={showProfileEditor} onToggle={event => setShowProfileEditor(event.currentTarget.open)}>
           <summary>Check or edit genre and BPM</summary>
-          <TrackProfileEditor key={'profile-' + revision} file={track} onChange={onProfile}/>
+          <TrackProfileEditor key={'profile-' + revision} file={track} onChange={onProfile} suggestedStyle={researchStyle} suggestedTempos={analysis?.tempoCandidates?.map(c=>c.bpm) ?? (analysis?.bpm ? [analysis.bpm] : [])}/>
         </details>
         <ViralLab title={title || track.name} artist={artist} style={corrections?.style ?? analysis?.detectedStyle ?? ''}/>
       </>}
@@ -865,7 +913,7 @@ function App() {
     <div className="workflow-page" hidden={step !== 'outreach'}>
       {track && <>
         {!corrections?.style && <p>For more relevant suggestions, <button type="button" onClick={showEditor}>confirm the track’s genre</button>.</p>}
-        <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style || analysis?.detectedStyle || analysis?.musicTags?.candidates?.map(item => item.label).join(' / ')} clip={selectedClip}/>
+        <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style} researchStyle={researchStyle} clip={selectedClip}/>
       </>}
       {!track && step === 'outreach' && <section className="release-outreach" aria-labelledby="outreach">
         <h2 id="outreach">Browse demo and promo contacts</h2>

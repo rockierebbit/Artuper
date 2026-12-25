@@ -3,6 +3,7 @@ import {findOutreach, instagramHandle, type DirectoryEntry, type OutreachKind, t
 import {searchAudiusPlaylists} from './outreachLive';
 import PrivateLabelResearch from './PrivateLabelResearch';
 import {loadResearch, researchSearch} from './labelResearch';
+import {downloadLabelCsv} from './labelExport';
 
 const kinds: Array<{id: OutreachKind; title: string}> = [
   {id: 'Label', title: 'Labels'},
@@ -118,6 +119,8 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
   const rankedMatches = topOnly ? matches.filter(result => result.match === 3) : matches;
   const hasStyleMatch = matches.some(result => result.entry.route !== 'editorial');
   const submissionCount = rankedMatches.filter(result => result.entry.route === 'submission').length;
+  const directCount = rankedMatches.filter(result => result.match === 3).length;
+  const relatedCount = rankedMatches.filter(result => result.match === 1).length;
   const shown = displayKey === expandedKey ? rankedMatches : rankedMatches.slice(0, 12);
 
   return <div className="outreach-discovery">
@@ -146,9 +149,13 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
     <p className="outreach-method">Ranked by catalogue style tags, not audio similarity or likelihood of acceptance. Submission links are separate; check them before sending.</p>
     <p role="status">{rankedMatches.length} {rankedMatches.length === 1 ? 'result' : 'results'}{term.trim() ? ' for “' + term.trim() + '”' : ''}.
       {kind !== 'DJ' && ` ${submissionCount} with ${kind === 'Label' ? 'a demo route' : 'a curator submission route'}.`}</p>
+    {kind==='Label' && rankedMatches.length>0 && <div className="workspace-inline-actions">
+      {term.trim() && <small>{directCount} direct · {relatedCount} related</small>}
+      <button type="button" className="workspace-button-secondary" onClick={()=>downloadLabelCsv(rankedMatches,term)}>Export all {rankedMatches.length} labels (CSV)</button>
+    </div>}
     {term.trim() && !hasStyleMatch && <p>No style or name match in this directory. Search below to find more contacts.</p>}
     <div className="studio-item-grid studio-item-grid--sources">
-      {shown.map(({entry, match}) => {
+      {shown.map(({entry, match, matchedTag, matchBasis}) => {
         const saved = hasContact(entry);
         const handle = entry.route === 'instagram' ? instagramHandle(entry.url) : '';
         return <article key={entry.name} className={'studio-item-card studio-item-card--source' + (saved ? ' studio-item-card--active' : '')}>
@@ -158,6 +165,7 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
             {entry.djTier && <small>{entry.djTier}</small>}
           </div>
           <h4>{entry.name}</h4>
+          {matchedTag && <small>{matchBasis==='adjacent'?'Adjacent catalogue tag':matchBasis==='related'?'Related catalogue tag':'Matching catalogue tag'}: {matchedTag}</small>}
           <p>{entry.evidence} <a href={entry.evidenceUrl} target="_blank" rel="noreferrer">{entry.privateResearch ? 'Research link' : 'Source'}</a></p>
           {entry.checkedAt && <small>Source reviewed {entry.checkedAt}; recheck before sending.</small>}
           {entry.exactStyles.length > 0 && <p className="outreach-style-list">{entry.exactStyles.join(' · ')}</p>}

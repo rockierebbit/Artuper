@@ -13,9 +13,11 @@ function readCorrections(key: string): TrackCorrections | null {
   return style || bpm !== null ? {style, bpm} : null;
 }
 
-export default function TrackProfileEditor({file, onChange}: {
+export default function TrackProfileEditor({file, onChange, suggestedStyle='', suggestedTempos=[]}: {
   file: File;
   onChange: (value: TrackCorrections | null) => void;
+  suggestedStyle?: string;
+  suggestedTempos?: number[];
 }) {
   const [key, setKey] = useState('');
   const [ready, setReady] = useState(false);
@@ -72,10 +74,16 @@ export default function TrackProfileEditor({file, onChange}: {
         setStyle(event.target.value);
         setStatus('');
       }} placeholder="e.g. Hard Trance / Neo Rave" maxLength={100} disabled={!ready}/></label>
+      {suggestedStyle && suggestedStyle!==style && <div className="workspace-inline-actions">
+        {suggestedStyle.split(' / ').slice(0,3).map(candidate=><button type="button" className="workspace-button-secondary" key={candidate} disabled={!ready} onClick={()=>{setStyle(candidate);setStatus('Review the suggested style before saving.')}}>Use {candidate}</button>)}
+      </div>}
       <label>Known tempo (BPM)<input type="number" min={30} max={300} step="any" value={bpm} onChange={event => {
         setBpm(event.target.value);
         setStatus('');
       }} disabled={!ready}/></label>
+      {suggestedTempos.length>0 && <div className="workspace-inline-actions">
+        {suggestedTempos.map(candidate=><button type="button" className="workspace-button-secondary" key={candidate} disabled={!ready} onClick={()=>{setBpm(String(candidate));setStatus('Review the tempo before saving.')}}>{candidate} BPM</button>)}
+      </div>}
       <button disabled={!ready || (!style.trim() && !bpm)}>Save profile</button>
       {saved && <button type="button" onClick={() => {
         setStyle('');

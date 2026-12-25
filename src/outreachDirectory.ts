@@ -214,15 +214,17 @@ export function findOutreach(kind: OutreachKind, query: string, routeOnly: boole
   }), ...imported.filter(row => !outreachDirectory.some(entry => entry.kind === row.kind && normalizeStyle(entry.name) === normalizeStyle(row.name)))];
   return catalog.flatMap((entry, order) => {
     if (entry.kind !== kind || (routeOnly && entry.route === 'research')) return [];
-    const exact = entry.exactStyles.map(normalizeStyle);
-    const related = (entry.relatedStyles ?? []).map(normalizeStyle);
-    const match = !terms.length ? 0
-      : terms.some(term => exact.includes(term)) ? 3
-      : original && [entry.name, instagramHandle(entry.url)].some(value => normalizeStyle(value).includes(original)) ? 2
-      : terms.some(term => related.includes(term)) ? 1
-      : includeAdjacent && terms.some(term => [...exact,...related].some(style => adjacent(term, style))) ? 1 : 0;
+    const exact = entry.exactStyles;
+    const related = entry.relatedStyles ?? [];
+    const direct = exact.find(v=>terms.includes(normalizeStyle(v)));
+    const byName = original && [entry.name, instagramHandle(entry.url)].some(value => normalizeStyle(value).includes(original));
+    const taggedRelated = includeAdjacent && related.find(v=>terms.includes(normalizeStyle(v)));
+    const expanded = includeAdjacent && [...exact,...related].find(v=>terms.some(term=>adjacent(term,normalizeStyle(v))));
+    const match = !terms.length ? 0 : direct ? 3 : byName ? 2 : taggedRelated || expanded ? 1 : 0;
+    const matchedTag = direct || taggedRelated || expanded || '';
+    const matchBasis = direct ? 'direct' : byName ? 'name' : taggedRelated ? 'related' : expanded ? 'adjacent' : 'unranked';
     if (terms.length && !match && entry.route !== 'editorial') return [];
-    return [{entry, match, order}];
+    return [{entry, match, order, matchedTag, matchBasis}];
   }).sort((a, b) => b.match - a.match || Number(a.entry.route === 'research') - Number(b.entry.route === 'research')
       || Number(a.entry.djTier === 'Established') - Number(b.entry.djTier === 'Established') || a.order - b.order);
 }

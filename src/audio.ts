@@ -1,58 +1,8 @@
 import {profileAudio,type MusicProfile} from './music';
 import {analyzeIntegratedLoudness} from './trackLoudness';
-export type AudioReport={duration:number; bpm:number|null; confidence:number; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile; lufs?:number|null; detectedStyle?:string; musicTags?:{genre:string; mood:string; style:string; candidates:{label:string; votes:number; excerpts:number}[]}};
+import {estimateTempo,type TempoCandidate} from './tempo';
+export type AudioReport={duration:number; bpm:number|null; confidence:number; tempoCandidates?:TempoCandidate[]; tempoAmbiguous?:boolean; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile; lufs?:number|null; detectedStyle?:string; musicTags?:{genre:string; mood:string; style:string; candidates:{label:string; votes:number; excerpts:number}[]}};
 const db=(v:number)=>20*Math.log10(Math.max(v,1e-8));
-function estimateTempo(samples: Float32Array, sampleRate: number) {
-  const stride = 16;
-  const hop = Math.max(1, Math.round(sampleRate / stride / 100));
-  const rate = sampleRate / (stride * hop);
-  const alpha = 1 - Math.exp(-2 * Math.PI * 140 * stride / sampleRate);
-  const envelope: number[] = [];
-  let filtered = 0;
-  let power = 0;
-  for (let i = 0, count = 0; i < samples.length; i += stride) {
-    filtered += alpha * (samples[i] - filtered);
-    power += filtered * filtered;
-    if (++count === hop) {
-      envelope.push(Math.log1p(100 * Math.sqrt(power / hop)));
-      count = 0;
-      power = 0;
-    }
-  }
-  const onsets = envelope.map((level, i) => Math.max(0, level - envelope[Math.max(0, i - 2)]));
-  const seconds = onsets.length / rate;
-  const windows: number[][] = [];
-  for (let start = 0; start + 8 <= seconds; start += 30) {
-    const segment = onsets.slice(Math.round(start * rate), Math.round((start + 30) * rate));
-    const mean = segment.reduce((sum, value) => sum + value, 0) / segment.length;
-    windows.push(segment.map(value => value - mean));
-  }
-  let bpm: number | null = null;
-  let confidence = 0;
-  for (let candidate = 60; candidate <= 200; candidate++) {
-    const lag = 60 * rate / candidate;
-    const whole = Math.floor(lag);
-    const fraction = lag - whole;
-    const scores = windows.map(segment => {
-      let xy = 0, xx = 0, yy = 0;
-      for (let i = whole + 1; i < segment.length; i++) {
-        const x = segment[i];
-        const y = (1 - fraction) * segment[i - whole] + fraction * segment[i - whole - 1];
-        xy += x * y;
-        xx += x * x;
-        yy += y * y;
-      }
-      return xy / Math.sqrt(Math.max(1e-12, xx * yy));
-    }).sort((a, b) => b - a);
-    // Long tracks should support the same tempo in at least two distinct sections.
-    const score = scores[1] ?? scores[0] ?? 0;
-    if (score > confidence) {
-      confidence = score;
-      bpm = candidate;
-    }
-  }
-  return {bpm: confidence >= 0.25 ? bpm : null, confidence};
-}
 
 export async function analyzeAudio(file:File):Promise<AudioReport>{
  if(file.size>100*1024*1024)throw new Error('Choose an audio file under 100 MB.');

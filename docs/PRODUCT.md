@@ -3,12 +3,16 @@
 ## Product direction
 Independent artists first: determine where each track belongs, research suitable labels and DJs, pursue a label release or plan independent distribution, then promote the release with authentic artist footage and build an owned audience. Live Builder for Ableton/Push is a separate application and is not part of Artuper.
 
-## Current pilot (0.2)
+## Current pilot (0.2 — analysis reliability update)
 - Local project/audio storage and browser-side track analysis: tempo, key, loudness, dynamics, waveform, clip candidates.
 - Existing browser CLAP model for genre/mood suggestions. Independent genre and mood questions, multiple excerpts and tentative style candidates; artists can confirm/correct style and tempo. No claim of calibrated acoustic similarity.
 - Label, DJ and playlist directory. Direct and adjacent style matching ranked independently of submission availability; source links and manual research dates for the new techno-oriented records.
 - Private label research import (Markdown, TSV, JSON) and JSON backup export. Files remain in the browser. Evidence, route and dates are not automatically verified on import.
 - Track-specific outreach shortlist, review status, pitch drafts. No automatic demo submission or bulk mailing.
+- Track analysis begins when the artist enters the analysis step; measurements remain available even if model loading fails. Recheck genre separately without rerunning all audio measurements. The browser selects up to three active, non-overlapping excerpts and reports progress.
+- Tempo correlation identifies alternative half/double-tempo interpretations; the artist can explicitly confirm a candidate. Model style estimates are marked tentative and used for catalogue research, not presented as confirmed facts in drafted pitches.
+- Export all filtered label research results as CSV (including matched catalogue tag, source, route, evidence and freshness). The adjacent-style toggle now excludes related and inferred adjacent matches when disabled.
+- Automated tests cover synthetic onset-strength fixtures, silence, excerpt coverage, style matching and safe export. Real-song genre/tempo accuracy and browser model loading still require pilot validation.
 - Existing video studio and campaign planning/drafts (no live ad credentials or spending).
 
 ## Next milestones
