@@ -18,7 +18,9 @@ import './style.css';
 import './workflow.css';
 import './studio-theme.css';
 import {analyzeAudio,type AudioReport} from './audio';
-import {chooseExcerptStarts,labelResearchStyle} from './analysisEvidence';
+import {labelResearchStyle} from './analysisEvidence';
+import {classifyMusic,extractGenreExcerpts} from './genreClient';
+import type {MusicTags} from './genreInference';
 const campaignPlans = {
   Meta: {
     audience: 'Start with listeners interested in your genre and similar artists. Focus on the locations where you already see listener activity.',
@@ -279,139 +281,6 @@ async function createSpectrogram(file: File) {
   }
 }
 
-const subgenres: Record<string, string[]> = {
-  breakbeat: ['progressive breaks', 'nu skool breaks', 'electro breaks'],
-  techno: ['melodic techno', 'peak-time techno', 'hypnotic techno', 'industrial techno', 'hard techno', 'minimal techno', 'dub techno', 'acid techno', 'Detroit techno', 'Schranz', 'hardgroove', 'raw techno', 'dark techno', 'psy-techno'],
-  trance: ['progressive trance', 'uplifting trance', 'psytrance', 'tech trance', 'hard trance', 'vocal trance', 'acid trance', 'neo rave', 'hard dance', 'hard bounce'],
-  house: ['deep house', 'progressive house', 'tech house', 'acid house', 'afro house', 'organic house', 'melodic house'],
-  'drum and bass': ['liquid drum and bass', 'neurofunk', 'jungle', 'jump-up drum and bass'],
-  ambient: ['dark ambient', 'drone ambient', 'ambient techno'],
-  dubstep: ['deep dubstep', 'melodic dubstep', 'brostep'],
-  electropop: ['synthpop', 'dance pop', 'synthwave'],
-};
-
-const discogsStyles: Record<string, string[]> = {
-  "Blues": ["Boogie Woogie","Chicago Blues","Country Blues","Delta Blues","Electric Blues","Harmonica Blues","Jump Blues","Louisiana Blues","Modern Electric Blues","Piano Blues","Rhythm & Blues","Texas Blues"],
-  "Brass & Military": ["Brass Band","Marches","Military"],
-  "Children's": ["Educational","Nursery Rhymes","Story"],
-  "Classical": ["Baroque","Choral","Classical","Contemporary","Impressionist","Medieval","Modern","Neo-Classical","Neo-Romantic","Opera","Post-Modern","Renaissance","Romantic"],
-  "Electronic": ["Abstract","Acid","Acid House","Acid Jazz","Ambient","Bassline","Beatdown","Berlin-School","Big Beat","Bleep","Breakbeat","Breakcore","Breaks","Broken Beat","Chillwave","Chiptune","Dance-pop","Dark Ambient","Darkwave","Deep House","Deep Techno","Disco","Disco Polo","Donk","Downtempo","Drone","Drum n Bass","Dub","Dub Techno","Dubstep","Dungeon Synth","EBM","Electro","Electro House","Electroclash","Euro House","Euro-Disco","Eurobeat","Eurodance","Experimental","Freestyle","Future Jazz","Gabber","Garage House","Ghetto","Ghetto House","Glitch","Goa Trance","Grime","Halftime","Hands Up","Happy Hardcore","Hard House","Hard Techno","Hard Trance","Hardcore","Hardstyle","Hi NRG","Hip Hop","Hip-House","House","IDM","Illbient","Industrial","Italo House","Italo-Disco","Italodance","Jazzdance","Juke","Jumpstyle","Jungle","Latin","Leftfield","Makina","Minimal","Minimal Techno","Modern Classical","Musique Concrète","Neofolk","New Age","New Beat","New Wave","Noise","Nu-Disco","Power Electronics","Progressive Breaks","Progressive House","Progressive Trance","Psy-Trance","Rhythmic Noise","Schranz","Sound Collage","Speed Garage","Speedcore","Synth-pop","Synthwave","Tech House","Tech Trance","Techno","Trance","Tribal","Tribal House","Trip Hop","Tropical House","UK Garage","Vaporwave"],
-  "Folk, World, & Country": ["African","Bluegrass","Cajun","Canzone Napoletana","Catalan Music","Celtic","Country","Fado","Flamenco","Folk","Gospel","Highlife","Hillbilly","Hindustani","Honky Tonk","Indian Classical","Laïkó","Nordic","Pacific","Polka","Raï","Romani","Soukous","Séga","Volksmusik","Zouk","Éntekhno"],
-  "Funk / Soul": ["Afrobeat","Boogie","Contemporary R&B","Disco","Free Funk","Funk","Gospel","Neo Soul","New Jack Swing","P.Funk","Psychedelic","Rhythm & Blues","Soul","Swingbeat","UK Street Soul"],
-  "Hip Hop": ["Bass Music","Boom Bap","Bounce","Britcore","Cloud Rap","Conscious","Crunk","Cut-up/DJ","DJ Battle Tool","Electro","G-Funk","Gangsta","Grime","Hardcore Hip-Hop","Horrorcore","Instrumental","Jazzy Hip-Hop","Miami Bass","Pop Rap","Ragga HipHop","RnB/Swing","Screw","Thug Rap","Trap","Trip Hop","Turntablism"],
-  "Jazz": ["Afro-Cuban Jazz","Afrobeat","Avant-garde Jazz","Big Band","Bop","Bossa Nova","Contemporary Jazz","Cool Jazz","Dixieland","Easy Listening","Free Improvisation","Free Jazz","Fusion","Gypsy Jazz","Hard Bop","Jazz-Funk","Jazz-Rock","Latin Jazz","Modal","Post Bop","Ragtime","Smooth Jazz","Soul-Jazz","Space-Age","Swing"],
-  "Latin": ["Afro-Cuban","Baião","Batucada","Beguine","Bolero","Boogaloo","Bossanova","Cha-Cha","Charanga","Compas","Cubano","Cumbia","Descarga","Forró","Guaguancó","Guajira","Guaracha","MPB","Mambo","Mariachi","Merengue","Norteño","Nueva Cancion","Pachanga","Porro","Ranchera","Reggaeton","Rumba","Salsa","Samba","Son","Son Montuno","Tango","Tejano","Vallenato"],
-  "Non-Music": ["Audiobook","Comedy","Dialogue","Education","Field Recording","Interview","Monolog","Poetry","Political","Promotional","Radioplay","Religious","Spoken Word"],
-  "Pop": ["Ballad","Bollywood","Bubblegum","Chanson","City Pop","Europop","Indie Pop","J-pop","K-pop","Kayōkyoku","Light Music","Music Hall","Novelty","Parody","Schlager","Vocal"],
-  "Reggae": ["Calypso","Dancehall","Dub","Lovers Rock","Ragga","Reggae","Reggae-Pop","Rocksteady","Roots Reggae","Ska","Soca"],
-  "Rock": ["AOR","Acid Rock","Acoustic","Alternative Rock","Arena Rock","Art Rock","Atmospheric Black Metal","Avantgarde","Beat","Black Metal","Blues Rock","Brit Pop","Classic Rock","Coldwave","Country Rock","Crust","Death Metal","Deathcore","Deathrock","Depressive Black Metal","Doo Wop","Doom Metal","Dream Pop","Emo","Ethereal","Experimental","Folk Metal","Folk Rock","Funeral Doom Metal","Funk Metal","Garage Rock","Glam","Goregrind","Goth Rock","Gothic Metal","Grindcore","Grunge","Hard Rock","Hardcore","Heavy Metal","Indie Rock","Industrial","Krautrock","Lo-Fi","Lounge","Math Rock","Melodic Death Metal","Melodic Hardcore","Metalcore","Mod","Neofolk","New Wave","No Wave","Noise","Noisecore","Nu Metal","Oi","Parody","Pop Punk","Pop Rock","Pornogrind","Post Rock","Post-Hardcore","Post-Metal","Post-Punk","Power Metal","Power Pop","Power Violence","Prog Rock","Progressive Metal","Psychedelic Rock","Psychobilly","Pub Rock","Punk","Rock & Roll","Rockabilly","Shoegaze","Ska","Sludge Metal","Soft Rock","Southern Rock","Space Rock","Speed Metal","Stoner Rock","Surf","Symphonic Rock","Technical Death Metal","Thrash","Twist","Viking Metal","Yé-Yé"],
-  "Stage & Screen": ["Musical","Score","Soundtrack","Theme"],
-};
-
-type MusicTags = NonNullable<AudioReport['musicTags']>;
-type AudioClassifier = (samples: Float32Array, labels: string[], options: {hypothesis_template: string}) => Promise<{label: string; score: number}[]>;
-let classifier: Promise<AudioClassifier> | undefined;
-
-async function classifyMusic(file: File, progress: (message:string)=>void = ()=>{}, isActive:()=>boolean = ()=>true): Promise<MusicTags> {
-  const context = new OfflineAudioContext(1, 1, 48000);
-  const audio = await context.decodeAudioData(await file.arrayBuffer());
-  const length = Math.min(audio.length, 48000 * 10);
-  const channels = Array.from({length: audio.numberOfChannels}, (_, i) => audio.getChannelData(i));
-  // Estimate section energy using samples at a low rate. Quiet intros and silent
-  // gaps should not dominate the genre vote; retain spatial coverage.
-  const levels:number[]=[];
-  for(let second=0;second<Math.ceil(audio.duration);second++){
-    let power=0,count=0;
-    const start=second*audio.sampleRate,end=Math.min(audio.length,start+audio.sampleRate);
-    for(let i=start;i<end;i+=64){
-      for(const channel of channels){power+=channel[i]**2;count++;}
-    }
-    levels.push(Math.sqrt(power/Math.max(1,count)));
-  }
-  const starts = chooseExcerptStarts(levels,audio.duration).map(time=>Math.max(0,Math.min(audio.length-length,Math.round(time*audio.sampleRate))));
-  if(!starts.length)return {genre:'Unclear',mood:'Unclear',style:'Unclear',candidates:[]};
-  progress('Loading the local genre model. The first download may take a few minutes.');
-  if (!classifier) {
-    const moduleUrl = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0';
-    classifier = import(/* @vite-ignore */ moduleUrl).then(({pipeline}) => pipeline('zero-shot-audio-classification', 'Xenova/clap-htsat-unfused', {device: 'wasm', dtype: 'q8', revision: 'c28f2883575e590e04d3146ff0713c2448d691ba'})).catch(error => {
-      classifier = undefined;
-      throw error;
-    });
-  }
-  const predict = await classifier;
-  const checkActive=()=>{if(!isActive())throw new DOMException('Track changed','AbortError');};
-  checkActive();
-  // Discogs style vocabulary from the Essentia model metadata (400 classes).
-  const genres = Object.keys(discogsStyles).concat('other music');
-  const moods = ['energetic', 'euphoric', 'dark', 'dreamy', 'calm', 'melancholic', 'tense', 'playful', 'uplifting', 'neutral'];
-  const scores = new Map<string, number>();
-  const options = {hypothesis_template: 'A music track with a {} sound.'};
-  const excerpts: Float32Array[] = [];
-  for (const [index,start] of starts.entries()) {
-    progress('Analysing genre and mood · excerpt '+(index+1)+' of '+starts.length);
-    const samples = new Float32Array(length);
-    for (const channel of channels) {
-      for (let i = 0; i < length; i++) samples[i] += channel[start + i] / channels.length;
-    }
-    excerpts.push(samples);
-    // Genre and mood are independent questions; do not make them compete in one softmax.
-    for (const labels of [genres, moods]) {
-      checkActive();
-      for (const {score, label} of await predict(samples, labels, options)) {
-        scores.set(label, (scores.get(label) ?? 0) + score);
-      }
-    }
-  }
-  function suggest(labels: string[], fallback: string, showAlternatives = false) {
-    const ranked = labels.map(label => ({label, score: scores.get(label) ?? 0})).sort((a, b) => b.score - a.score);
-    const [first, second] = ranked;
-    if (first.score <= 0) return 'Unclear';
-    if (first.label === fallback) return 'Unclear';
-    if (showAlternatives && (second.label === fallback || first.score < second.score * 1.2)) {
-      const alternatives = ranked.filter(item => item.label !== fallback && item.score > 0).slice(0, 2);
-      if (!alternatives.length) return 'Unclear';
-      return alternatives.map(item => item.label).join(' / ') + ' (tentative)';
-    }
-    if (first.score < second.score * 1.2) return second.label === fallback ? 'Unclear' : first.label + ' / ' + second.label;
-    return first.label;
-  }
-  const genre = suggest(genres, 'other music', true);
-  const mood = suggest(moods, 'neutral');
-  const familyText = genre.replace(' (tentative)', '');
-  const comparisonFamilies = Object.keys(discogsStyles).filter(family=>familyText===family||familyText.startsWith(family+' / ')||familyText.endsWith(' / '+family));
-  if (!comparisonFamilies.length) return {genre, mood, style: 'Unclear', candidates: []};
-  const candidates = [...new Set(comparisonFamilies.flatMap(family => [
-    ...discogsStyles[family],
-    ...(family === 'Electronic' ? Object.values(subgenres).flat() : []),
-  ]).map(style => style.toLowerCase()))];
-  let style = 'Unclear';
-  let alternatives: MusicTags['candidates'] = [];
-  if (candidates.length) {
-    const broadLabels = comparisonFamilies.map(family=>family.toLowerCase());
-    const labels = [...new Set([...candidates, ...broadLabels])];
-    const totals = new Map<string, number>();
-    const votes = new Map<string, number>();
-    for (const [index,samples] of excerpts.entries()) {
-      progress('Comparing subgenres · excerpt '+(index+1)+' of '+excerpts.length);
-      checkActive();
-      const ranked = await predict(samples, labels, {hypothesis_template: 'A music track in the style of {}.'});
-      if (ranked[0]) votes.set(ranked[0].label, (votes.get(ranked[0].label) ?? 0) + 1);
-      for (const {label, score} of ranked) totals.set(label, (totals.get(label) ?? 0) + score);
-    }
-    const score = (label: string) => totals.get(label) ?? 0;
-    const ordered = candidates.filter(label => score(label) > 0).sort((a, b) => score(b) - score(a));
-    const [first, second] = ordered;
-    alternatives = ordered.slice(0, 3).map(label => ({label, votes: votes.get(label) ?? 0, excerpts: excerpts.length}));
-    if (first) {
-      const alternative = second && score(first) < 1.2 * score(second) ? ' / ' + second : '';
-      const broadMatch = broadLabels.some(family => score(family) >= score(first));
-      const agreement = (votes.get(first) ?? 0) >= Math.floor(excerpts.length / 2) + 1;
-      style = broadMatch || !agreement || alternative ? 'Unclear' : first;
-    }
-  }
-  return {genre, mood, style, candidates: alternatives};
-}
-
 type Clip = AudioReport['profile']['clips'][number];
 
 function timestamp(seconds: number) {
@@ -434,8 +303,10 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
   const [tags, setTags] = useState<MusicTags | null>(initialReport?.musicTags ?? null);
   const [tagStatus, setTagStatus] = useState('');
   const [showSpectrum, setShowSpectrum] = useState(true);
+  const [spectrumBusy,setSpectrumBusy]=useState(false);
   const [report, setReport] = useState<AudioReport | null>(initialReport);
   const [readingSavedMetrics, setReadingSavedMetrics] = useState(false);
+  const prepared=React.useRef<Float32Array[]|undefined>(undefined);
   const [clip, setClip] = useState<Clip | null>(initialClip);
   const [position, setPosition] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -455,22 +326,12 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 
-  const restoredAnalysis = React.useRef(initialReport !== null);
-  React.useEffect(() => {
-    if (!restoredAnalysis.current) return;
-    let active = true;
-    createSpectrogram(file).then(spectrum => {
-      if (active) setSpectrum(spectrum);
-    }).catch(() => undefined);
-    return () => {active = false;};
-  }, [file]);
-
   React.useEffect(() => onSelection(clip), [clip, onSelection]);
   React.useEffect(() => onAnalysis(report), [report, onAnalysis]);
 
   const savedReportNeedsMetrics = report !== null && report.lufs === undefined;
   React.useEffect(() => {
-    if (!active || !savedReportNeedsMetrics) return;
+    if (!active || !savedReportNeedsMetrics || busy || !report?.musicTags) return;
     let current = true;
     setReadingSavedMetrics(true);
     analyzeAudio(file).then(measured => {
@@ -482,16 +343,17 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
       if (current) setReadingSavedMetrics(false);
     });
     return () => {current = false; setReadingSavedMetrics(false);};
-  }, [active, file, savedReportNeedsMetrics]);
+  }, [active, file, savedReportNeedsMetrics, busy, Boolean(report?.musicTags)]);
 
   const autoStarted = React.useRef(false);
   const running = React.useRef(false);
   const alive = React.useRef(true);
   React.useEffect(()=>{alive.current=true; return ()=>{alive.current=false};},[]);
   React.useEffect(()=>{
-    if(active && !autoStarted.current && !report && !running.current){
+    if(active && !autoStarted.current && !running.current){
       autoStarted.current=true;
-      void run();
+      if(!report)void run();
+      else if(!report.musicTags || report.musicTags.stage==='family' || report.musicTags.stage==='styles' || report.musicTags.style==='Unclear')void run(true);
     }
   },[active]);
   async function run(retryStyle = false) {
@@ -507,13 +369,12 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
     try {
       // Allow the loading state to paint before CPU-heavy local processing.
       await new Promise<void>(resolve=>setTimeout(resolve,0));
-      const result = retryStyle && report ? report : await analyzeAudio(file);
+      const result = retryStyle && report ? report : await analyzeAudio(file,audio=>{prepared.current=extractGenreExcerpts(audio);});
       if(!alive.current)return;
       if(!retryStyle){
         setReport(result);
         setClip(previous => previous && previous.end <= result.duration ? previous : result.profile.clips[0] ?? null);
-        // Measurements are usable immediately. The spectrogram is optional.
-        void createSpectrogram(file).then(image=>{if(alive.current)setSpectrum(image)}).catch(()=>undefined);
+        // Do not decode a second full audio buffer alongside the memory-intensive genre model.
       }
       if (localModel) {
         setTagStatus('Identifying your track’s style…');
@@ -526,24 +387,29 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
         } catch (error) {
           setTagStatus(error instanceof Error ? error.message : 'Local analysis unavailable.');
         }
-      } else if (corrections?.style && !retryStyle) {
-        setTagStatus('Your campaign will use the confirmed style.');
       } else if (result.rmsDb < -60 || result.duration < 1) {
         setTagStatus('This audio is too quiet or too short to suggest a genre.');
       } else {
         setTagStatus('Identifying genre and mood. The first run downloads the model.');
         try {
-          const suggestions = await classifyMusic(file,message=>{if(alive.current)setTagStatus(message);},()=>alive.current);
+          const applyTags=(suggestions:MusicTags)=>{
+            if(!alive.current)return;
+            setTags(suggestions);
+            const detectedStyle=labelResearchStyle(undefined,suggestions.style,suggestions.candidates)||undefined;
+            setReport(previous=>previous?{...previous,detectedStyle,musicTags:suggestions}:previous);
+          };
+          const suggestions = await classifyMusic(file,message=>{if(alive.current)setTagStatus(message);},()=>alive.current,applyTags,prepared.current);
           if(!alive.current)return;
-          setTags(suggestions);
-          const detectedStyle = suggestions.style !== 'Unclear' ? suggestions.style : undefined;
-          setReport(previous => previous ? {...previous, detectedStyle, musicTags: suggestions} : previous);
-          setTagStatus('');
+          applyTags(suggestions);
+          setTagStatus(suggestions.note??(suggestions.style==='Unclear'?'The model did not identify a reliable style. Confirm the genre manually.':'Genre estimates ready. Confirm the styles before sending demos.'));
         } catch (error) {
           if(!alive.current)return;
-          classifier = undefined;
           console.error('Artuper genre analysis failed', error);
-          setTagStatus('The local genre model could not load or run. Audio measurements are still available. Confirm the style manually or retry on a desktop browser.');
+          const reason=error instanceof Error?error.message:'Unknown model error';
+          const unavailable:MusicTags={genre:'Not classified',style:'Unclear',mood:'Not analysed',candidates:[],stage:'complete',note:'Genre model unavailable: '+reason};
+          setTags(previous=>previous??unavailable);
+          setReport(previous=>previous&&!previous.musicTags?{...previous,musicTags:unavailable}:previous);
+          setTagStatus('Genre model unavailable: '+reason+'. Audio measurements are saved. Retry genre analysis or confirm styles manually.');
         }
       }
     } catch (e) {
@@ -628,7 +494,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
         {busy ? 'Analysing track…' : report ? 'Run analysis again' : 'Analyse track'}
       </button>
       {error && <p role="alert">{error}</p>}
-      {tagStatus && <p role="status">{tagStatus}</p>}
+      {!report&&tagStatus && <p role="status">{tagStatus}</p>}
       {report && <div>
         <dl className="workflow-summary" aria-label="Track measurements">
           <div className="workflow-stat"><dt>Tempo</dt><dd>{tempoText}</dd></div>
@@ -639,9 +505,25 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
           {report.tempoAmbiguous ? 'Half/double-time interpretation may be ambiguous. ' : 'Other supported tempo estimates: '}
           {report.tempoCandidates.slice(1).map(c=>c.bpm+' BPM').join(' · ')}. Confirm the tempo if you know it.
         </p>}
+        <section className="studio-item-card" aria-label="Genre analysis results">
+          <h3>Genre &amp; subgenres</h3>
+          <dl>
+            {corrections?.style && <><dt>Artist-confirmed style</dt><dd>{corrections.style}</dd></>}
+            {localModel ? <><dt>Styles suggested by Discogs‑EffNet</dt><dd><pre style={{whiteSpace:'pre-wrap'}}>{discogs || (busy?'Analysing…':'Not classified yet')}</pre></dd></> : <>
+              <dt>Main genre</dt><dd>{tags?.genre??(busy?'Analysing…':'Not classified yet')}</dd>
+              <dt>Suggested style(s)</dt><dd>{labelResearchStyle(undefined,tags?.style,tags?.candidates)|| (busy?'Analysing…':'No reliable suggestion yet')}</dd>
+              {!!tags?.candidates?.length&&<><dt>Other candidates</dt><dd>{tags.candidates.map(item=><div key={item.label}>{item.label} · top result in {item.votes}/{item.excerpts} excerpts</div>)}</dd></>}
+              <dt>Mood</dt><dd>{tags?.mood??(busy?'Analysing…':'Not analysed')}</dd>
+            </>}
+          </dl>
+          {tags?.note&&<p role="status">{tags.note}</p>}
+          {tagStatus&&<small role="status">{tagStatus}</small>}
+          {!localModel&&<p><small>Audio model suggestions can include multiple styles; not calibrated probabilities. Review and confirm the genre for label matching.</small></p>}
+          {!localModel&&!busy&&<button type="button" className="workspace-button-secondary" onClick={()=>void run(true)}>{tags?.candidates?.length?'Recheck genre only':'Run / retry genre analysis'}</button>}
+        </section>
         <h3>Preview the suggested clips</h3>
         <p>Choose a clip near a memorable moment, such as a bass entry or drop. Drag the selection to move it, or use the sliders to set its start and end.</p>
-        {spectrum && <button type="button" onClick={() => setShowSpectrum(!showSpectrum)}>{showSpectrum ? 'Show waveform' : 'Show spectrogram'}</button>}
+        {spectrum ? <button type="button" onClick={()=>setShowSpectrum(!showSpectrum)}>{showSpectrum?'Show waveform':'Show spectrogram'}</button> : <button type="button" disabled={busy||spectrumBusy} onClick={async()=>{setSpectrumBusy(true);try{const image=await createSpectrogram(file);if(alive.current)setSpectrum(image);}catch(e){if(alive.current)setError('Could not generate spectrogram. The waveform remains available.');}finally{if(alive.current)setSpectrumBusy(false);}}}>{spectrumBusy?'Generating spectrogram…':'Generate spectrogram'}</button>}
         {spectrum && showSpectrum && <small>Brighter areas show stronger frequencies. Click the plot to jump to that point in the track.</small>}
         <svg className="studio-waveform" viewBox="0 0 384 80" width="100%" role="img" aria-label={spectrum && showSpectrum ? 'Spectrogram with clip selection and playback position' : 'Waveform with clip selection and playback position'} onClick={event => {
           const bounds = event.currentTarget.getBoundingClientRect();
@@ -704,17 +586,6 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
           <button onClick={playClip}>Play selected clip</button>
           <button type="button" disabled={exporting} onClick={downloadClip}>{exporting ? 'Preparing WAV…' : 'Download selected clip (WAV)'}</button>
         </div>}
-        <h3>Track profile</h3>
-        <dl>
-          {corrections?.style && <><dt>Confirmed style</dt><dd>{corrections.style}</dd></>}
-          {localModel ? <><dt>Styles suggested by Discogs‑EffNet</dt><dd><pre style={{whiteSpace: 'pre-wrap'}}>{discogs || '—'}</pre></dd></> : <>
-          <dt>Suggested genre</dt><dd>{tags?.genre ?? '—'}</dd>
-          <dt>Suggested subgenre</dt><dd>{tags?.style ?? '—'}</dd>
-          {tags?.candidates?.length ? <><dt>Other style candidates</dt><dd>{tags.candidates.map(item => <div key={item.label}>{item.label} · top result in {item.votes}/{item.excerpts} excerpts</div>)}<small>Model suggestions, not calibrated probabilities. Confirm the genre before sending demos.</small></dd></> : null}
-          <dt>Suggested mood</dt><dd>{tags?.mood ?? '—'}</dd>
-          <dt>Audio comparison to artists</dt><dd>Not yet supported</dd></>}
-        </dl>
-        {!localModel && !busy && <button type="button" onClick={()=>void run(true)}>{tags ? 'Recheck genre only' : 'Run genre analysis'}</button>}
         <details>
           <summary>Analysis details</summary>
           <dl>
@@ -901,12 +772,12 @@ function App() {
     <div className="workflow-page" hidden={step !== 'track'}>
       {track && <>
         <AudioAnalysis key={'analysis-' + revision} file={track} onSelection={onSelection} onAnalysis={onAnalysis}
-          initialReport={analysis} initialClip={selectedClip} corrections={corrections} active={step === 'track'}/>
+          initialReport={analysis} initialClip={selectedClip} corrections={corrections} active={step === 'track' && !demoMode}/>
         <details open={showProfileEditor} onToggle={event => setShowProfileEditor(event.currentTarget.open)}>
           <summary>Check or edit genre and BPM</summary>
           <TrackProfileEditor key={'profile-' + revision} file={track} onChange={onProfile} suggestedStyle={researchStyle} suggestedTempos={analysis?.tempoCandidates?.map(c=>c.bpm) ?? (analysis?.bpm ? [analysis.bpm] : [])}/>
         </details>
-        <ViralLab title={title || track.name} artist={artist} style={corrections?.style ?? analysis?.detectedStyle ?? ''}/>
+        <ViralLab title={title || track.name} artist={artist} style={corrections?.style ?? researchStyle}/>
       </>}
     </div>
 
@@ -917,7 +788,9 @@ function App() {
 
     <div className="workflow-page" hidden={step !== 'outreach'}>
       {track && <>
-        {!corrections?.style && <p>For more relevant suggestions, <button type="button" onClick={showEditor}>confirm the track’s genre</button>.</p>}
+        {trackSummary}
+        {!researchStyle&&<p>Genre analysis has not produced a usable style. <button type="button" onClick={()=>go('track')}>Open genre analysis / retry</button> or <button type="button" onClick={showEditor}>enter your known styles</button>.</p>}
+        {!corrections?.style && researchStyle && <p>Review the tentative style above and <button type="button" onClick={showEditor}>confirm the track’s genre</button> before sending.</p>}
         <ReleaseOutreach key={'outreach-' + revision} file={track} artist={artist} style={corrections?.style} researchStyle={researchStyle} clip={selectedClip}/>
       </>}
       {!track && step === 'outreach' && <section className="release-outreach" aria-labelledby="outreach">
@@ -949,7 +822,7 @@ function App() {
     </div>
 
     <div className="workflow-page" hidden={step !== 'video'}>
-      {track && <ViralLab title={title || track.name} artist={artist} style={corrections?.style ?? analysis?.detectedStyle ?? ''}/>} 
+      {track && <ViralLab title={title || track.name} artist={artist} style={corrections?.style ?? researchStyle}/>} 
       {track && <VideoStudio key={'video-' + revision} file={track} artist={artist} selected={selectedClip}
         analysis={analysis} confirmedBpm={corrections?.bpm} creative={creative} active={step === 'video'}/>}
     </div>

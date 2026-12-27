@@ -10,10 +10,10 @@ export function normalizeStyle(value: string) {
   return aliases[key] ?? key;
 }
 const groups = [
-  ['techno','peaktimetechno','acidtechno','cosmictechno','hardgroove','hypnotictechno','rawtechno','darktechno','melodictechno','psytechno'],
+  ['techno','peaktimetechno','acidtechno','cosmictechno','cinematictechno','hardgroove','hypnotictechno','rawtechno','darktechno','melodictechno','psytechno'],
   ['hardtechno','schranz','industrialtechno','hardgroove','neorave','hardtrance','harddance','acidtechno'],
-  ['trance','techtrance','hardtrance','acidtrance','progressivetrance','upliftingtrance','psytrance','neorave'],
-  ['melodictechno','melodichouse','progressivehouse','progressivebreaks','progressivetrance','organichouse'],
+  ['trance','techtrance','hardtrance','acidtrance','cinematictrance','progressivetrance','upliftingtrance','psytrance','neorave'],
+  ['melodictechno','cinematictechno','cinematictrance','cosmictechno','melodichouse','progressivehouse','progressivebreaks','progressivetrance','organichouse'],
   ['breakbeat','breaks','progressivebreaks','melodicbreaks','nuskoolbreaks'],
 ];
 export function termsFor(query: string) {

@@ -75,7 +75,8 @@ export default function TrackProfileEditor({file, onChange, suggestedStyle='', s
         setStatus('');
       }} placeholder="e.g. Hard Trance / Neo Rave" maxLength={100} disabled={!ready}/></label>
       {suggestedStyle && suggestedStyle!==style && <div className="workspace-inline-actions">
-        {suggestedStyle.split(' / ').slice(0,3).map(candidate=><button type="button" className="workspace-button-secondary" key={candidate} disabled={!ready} onClick={()=>{setStyle(candidate);setStatus('Review the suggested style before saving.')}}>Use {candidate}</button>)}
+        <button type="button" className="workspace-button-secondary" disabled={!ready} onClick={()=>{setStyle(suggestedStyle);setStatus('Review the combined styles before saving.')}}>Use all suggested styles</button>
+        {suggestedStyle.split(' / ').slice(0,5).map(candidate=><button type="button" className="workspace-button-secondary" key={candidate} disabled={!ready} onClick={()=>{setStyle(previous=>[...new Set([...previous.split(/\s*[/,;]\s*/).filter(Boolean),candidate])].join(' / ').slice(0,100));setStatus('Review the suggested styles before saving.')}}>Add {candidate}</button>)}
       </div>}
       <label>Known tempo (BPM)<input type="number" min={30} max={300} step="any" value={bpm} onChange={event => {
         setBpm(event.target.value);

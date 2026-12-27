@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {analyzeAudio,type AudioReport} from './audio';
 import {labelResearchStyle} from './analysisEvidence';
+import {extractGenreExcerpts} from './genreClient';
 import {loadResearch,safeWebUrl} from './labelResearch';
 import {rankDemoPack,makeDemoPackCsv,packMatchText,isSoundCloudPlaylistUrl} from './demoPackRanking';
 import type {OutreachKind} from './outreachDirectory';
@@ -8,7 +9,7 @@ import './demo-pack.css';
 
 type Tags=NonNullable<AudioReport['musicTags']>;
 type Track={file:File;title:string;style:string;confirmed:boolean;report?:AudioReport;tags?:Tags;status:string;error?:string};
-type Props={classify:(file:File,progress:(message:string)=>void,isActive:()=>boolean)=>Promise<Tags>;onBack:()=>void;active:boolean};
+type Props={classify:(file:File,progress:(message:string)=>void,isActive:()=>boolean,partial:(tags:Tags)=>void,prepared?:Float32Array[])=>Promise<Tags>;onBack:()=>void;active:boolean};
 const displayDuration=(seconds:number)=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 export default function DemoPack({classify,onBack,active}:Props){
   const [tracks,setTracks]=useState<Track[]>([]);
@@ -50,15 +51,21 @@ export default function DemoPack({classify,onBack,active}:Props){
         const t=tracks[index];
         patch(index,{status:'Measuring audio…',error:undefined});
         let report=t.report;
+        let prepared:Float32Array[]|undefined;
         try{
-          if(!report)report=await analyzeAudio(t.file);
+          if(!report)report=await analyzeAudio(t.file,audio=>{prepared=extractGenreExcerpts(audio)});
           if(!alive.current)return;
           patch(index,{report,status:'Measuring style…'});
-          const tags=await classify(t.file,message=>{if(alive.current)patch(index,{status:message});},()=>alive.current);
+          const updateTags=(tags:Tags)=>{
+            if(!alive.current)return;
+            const style=labelResearchStyle(t.confirmed?t.style:undefined,tags.style,tags.candidates);
+            patch(index,{tags,style:t.confirmed?t.style:style||t.style});
+          };
+          const tags=await classify(t.file,message=>{if(alive.current)patch(index,{status:message});},()=>alive.current,updateTags,prepared);
           if(!alive.current)return;
           const style=labelResearchStyle(t.confirmed?t.style:undefined,tags.style,tags.candidates);
-          patch(index,{report,tags,style:t.confirmed?t.style:style,status:style?'Analysis complete — check genre':'No reliable genre suggestion'});
-          if(!style)incomplete++;
+          patch(index,{report,tags,style:t.confirmed?t.style:style||t.style,status:tags.note?'Partial genre analysis — review or retry':style?'Genre estimates ready — confirm styles':'No reliable genre suggestion — enter or retry',error:tags.note});
+          if(!style||tags.note)incomplete++;
         }catch(error){
           if(!alive.current)return;
           incomplete++;
@@ -91,7 +98,7 @@ export default function DemoPack({classify,onBack,active}:Props){
         </div>{playlist&&!isSoundCloudPlaylistUrl(playlist)&&<p role="status">Use a SoundCloud playlist or share link. Short links are not checked automatically.</p>}
         <label>Choose three audio files (up to 100 MB each)<input type="file" accept="audio/*,.wav,.mp3,.flac,.aif,.aiff" multiple disabled={running} onChange={e=>{choose(e.target.files);e.currentTarget.value='';}}/></label>
         <div className="workspace-inline-actions"><button className="workspace-button-primary" disabled={running||tracks.length!==3} onClick={()=>void analyse([0,1,2])}>{running?'Analysing pack…':'Analyse all three tracks'}</button></div>
-        <p><small>The first local model download may be slow. Unmastered demos are accepted. This screen does not upload files or send messages; results are held in this tab until it is reloaded.</small></p>
+        <p><small>The first local model download may be slow. Genre suggestions are tentative and may include multiple styles. Unmastered demos are accepted. This screen does not upload files or send messages; results are held in this tab until it is reloaded.</small></p>
         {notice&&<p role="status">{notice}</p>}</section>
         {!!tracks.length&&<section className="demo-pack-section"><h2>2. Individual track analyses</h2><div className="demo-pack-tracks">
           {tracks.map((t,i)=><div className="studio-item-card" key={t.file.name+'-'+i}>
@@ -99,9 +106,9 @@ export default function DemoPack({classify,onBack,active}:Props){
             <p className="demo-pack-status" role="status">{t.status}</p>
             {t.report&&<dl className="demo-pack-metrics"><div><dt>Duration</dt><dd>{displayDuration(t.report.duration)}</dd></div><div><dt>Estimated BPM</dt><dd>{t.report.bpm??'—'}</dd></div><div><dt>Estimated key</dt><dd>{t.report.profile.key??'—'}</dd></div><div><dt>LUFS-I (estimate)</dt><dd>{t.report.lufs==null?'—':t.report.lufs.toFixed(1)}</dd></div><div><dt>Peak dBFS</dt><dd>{t.report.peakDb.toFixed(1)}</dd></div><div><dt>Character</dt><dd>{t.report.profile.brightness}</dd></div></dl>}
             {t.report?.tempoAmbiguous&&<p><small>Check tempo ambiguity: {t.report.tempoCandidates?.map(c=>c.bpm).join(', ')} BPM.</small></p>}
-            {t.tags&&<p><strong>Model suggestion:</strong> {t.tags.style} · {t.tags.mood}{t.tags.candidates.length>0&&<small> · {t.tags.candidates.map(c=>c.label+' ('+c.votes+'/'+c.excerpts+' excerpts)').join(', ')}</small>}</p>}
+            {t.report&&<div aria-label={'Genre analysis for '+t.title}><p><strong>Main genre:</strong> {t.tags?.genre??(running?'Analysing…':'Not classified yet')}</p><p><strong>Suggested styles:</strong> {labelResearchStyle(undefined,t.tags?.style,t.tags?.candidates)||(running?'Analysing…':'No reliable suggestion yet')}</p>{t.tags&&<p><strong>Mood:</strong> {t.tags.mood}{t.tags.candidates.length>0&&<small> · Alternatives: {t.tags.candidates.map(c=>c.label+' ('+c.votes+'/'+c.excerpts+' excerpts)').join(', ')}</small>}</p>}</div>}
             {t.error&&<p><small>{t.error}</small></p>}
-            <label>Style(s) for matching<input value={t.style} disabled={running} placeholder="e.g. Hard Trance / Neo Rave" onChange={e=>patch(i,{style:e.target.value,confirmed:false})}/></label>
+            <label>Style(s) for matching<input value={t.style} disabled={running} placeholder="e.g. Acid Techno / Hard Trance / Cinematic Techno" onChange={e=>patch(i,{style:e.target.value,confirmed:false})}/></label>
             <label className="demo-pack-check"><input type="checkbox" checked={t.confirmed} disabled={running||!t.style.trim()} onChange={e=>patch(i,{confirmed:e.target.checked})}/> Artist-confirmed style</label>
             <button disabled={running} onClick={()=>void analyse([i])}>Analyse / retry track</button>
           </div>)}

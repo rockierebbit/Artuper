@@ -1,16 +1,18 @@
 import {profileAudio,type MusicProfile} from './music';
+import type {MusicTags} from './genreInference';
 import {analyzeIntegratedLoudness} from './trackLoudness';
 import {estimateTempo,type TempoCandidate} from './tempo';
-export type AudioReport={duration:number; bpm:number|null; confidence:number; tempoCandidates?:TempoCandidate[]; tempoAmbiguous?:boolean; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile; lufs?:number|null; detectedStyle?:string; musicTags?:{genre:string; mood:string; style:string; candidates:{label:string; votes:number; excerpts:number}[]}};
+export type AudioReport={duration:number; bpm:number|null; confidence:number; tempoCandidates?:TempoCandidate[]; tempoAmbiguous?:boolean; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile; lufs?:number|null; detectedStyle?:string; musicTags?:MusicTags};
 const db=(v:number)=>20*Math.log10(Math.max(v,1e-8));
 
-export async function analyzeAudio(file:File):Promise<AudioReport>{
+export async function analyzeAudio(file:File,onDecoded?:(buffer:AudioBuffer)=>void):Promise<AudioReport>{
  if(file.size>100*1024*1024)throw new Error('Choose an audio file under 100 MB.');
  const ctx=new AudioContext();
  try{
  const b=await ctx.decodeAudioData(await file.arrayBuffer());
  const sr=b.sampleRate,n=b.length;
  if(!n)throw new Error('Empty audio file.');
+ onDecoded?.(b);
  const channels=Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i));
  let sum=0,peak=0;const waveform=Array<number>(96).fill(0);
  const hop=Math.max(1,Math.round(sr/100));const envelope:number[]=[];const levels:number[]=[];
