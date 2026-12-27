@@ -1,21 +1,24 @@
 import type {DirectoryEntry} from './outreachDirectory';
 import {safeWebUrl} from './labelResearch';
 import {normalizeStyle} from './styleMatching';
-export type PitchTrack={title:string;style:string;confirmed:boolean;bpm?:number;link?:string};
+import type {AcousticProfile} from './acousticMatch';
+export type PitchTrack={title:string;style:string;confirmed:boolean;bpm?:number;link?:string;acoustic?:AcousticProfile};
 export type PitchCampaign={artist:string;bio:string;playlist:string;tracks:PitchTrack[];unreleased:boolean};
 export type PitchTone='direct'|'warm'|'brief';
-export type PitchNotes={recipient:string;reference:string;referenceUrl:string;observation:string;confirmed:boolean;personalLine:string;tone:PitchTone;selection:number[];routeChecked:boolean;exclusiveClear:boolean};
+export type PitchNotes={recipient:string;reference:string;referenceUrl:string;observation:string;confirmed:boolean;personalLine:string;tone:PitchTone;selection:number[];routeChecked:boolean;exclusiveClear:boolean;contactType?:'email'|'form'|'instagram';contactValue?:string;contactSource?:string;routeCheckedAt?:string};
 export const campaignKey='artuper.label-desk.campaign.v1';
 export const notesKey='artuper.label-desk.notes.v1';
 export const blankCampaign=():PitchCampaign=>({artist:'',bio:'',playlist:'',tracks:[{title:'',style:'',confirmed:false}],unreleased:true});
 export const blankNotes=():PitchNotes=>({recipient:'',reference:'',referenceUrl:'',observation:'',confirmed:false,personalLine:'',tone:'direct',selection:[],routeChecked:false,exclusiveClear:false});
+export function validContact(n:PitchNotes){return n.contactType==='email'?/^[A-Z0-9._+%-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(n.contactValue??'')&&!!safeWebUrl(n.contactSource??''):!!safeWebUrl(n.contactValue??'')&&!!safeWebUrl(n.contactSource??'');}
 export function labelRules(entry:DirectoryEntry){
   const n=normalizeStyle(entry.name),g=entry.guidance.toLowerCase();
-  const exclusive=/exclusive demos|no simultaneous|do not send simultaneously|exclusivity/.test(g)||n==='cryptrecords';
-  const individual=entry.url.includes('labelradar.com/')||/upload .*individually|single (?:track|mp3)|one (?:finished unreleased |finished |unreleased )?track|individual track upload/.test(g)||n==='codexrecordings';
+  const exclusive=/exclusive demos|no simultaneous|do not send simultaneously|exclusivity|unreleased and exclusive/.test(g)||n==='cryptrecords';
+  const individual=entry.url.includes('labelradar.com/')||/upload .*individually|single (?:track|mp3|file)|one (?:finished unreleased |finished |unreleased )?track|individual track upload/.test(g)||n==='codexrecordings';
+  const upload=entry.url.includes('labelradar.com/')||/upload|no streaming links/i.test(g)&&individual||n==='codexrecordings'||n==='hackedrecords';
   const min=/at least two|minimum two/.test(g)?2:1;
   const max=individual?1:/maximum (?:four|4)|up to (?:four|4)/.test(g)?4:/maximum (?:three|3)|up to (?:three|3)/.test(g)?3:10;
-  return {exclusive,individual,min,max,minBpm:n==='rewastedrecords'?150:0,research:entry.route!=='submission'};
+  return {exclusive,individual,upload,min,max,minBpm:n==='rewastedrecords'?150:0,research:entry.route!=='submission'};
 }
 export function selectedTracks(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry){
   const indexes=n.selection.length?n.selection:(labelRules(entry).individual?[0]:c.tracks.map((_,i)=>i));
@@ -30,6 +33,8 @@ export function pitchWarnings(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry)
   if(tracks.some(t=>!t.confirmed||!t.style.trim()))warnings.push('Confirm the selected tracks’ styles before describing them in your pitch.');
   if(rules.research&&!n.routeChecked)warnings.push('A current demo route has not been verified. Research first; do not send to a generic address.');
   if(!rules.research&&!n.routeChecked)warnings.push('Check the current official submission instructions before sending.');
+  if(n.routeChecked&&!validContact(n))warnings.push('Record the explicit destination and official source before marking ready or sent.');
+  if(rules.individual&&!rules.upload&&tracks.some(t=>!safeWebUrl(t.link??'')))warnings.push('This label needs a single-track listening link.');
   if(rules.exclusive&&!n.exclusiveClear)warnings.push('Exclusive intake: do not submit while these tracks are under consideration elsewhere.');
   if(tracks.length<rules.min||tracks.length>rules.max)warnings.push('This route calls for '+(rules.individual?'one individual track':rules.min+'–'+rules.max+' tracks')+'.');
   if(rules.minBpm&&tracks.some(t=>!t.bpm||t.bpm<rules.minBpm))warnings.push('Listed minimum is '+rules.minBpm+' BPM. Confirm tempo or skip this label.');

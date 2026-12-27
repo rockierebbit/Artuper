@@ -9,6 +9,7 @@ import LabelIntelligence,{LabelSort} from './LabelProfileCard';
 import {labelProfile,sortContactRows} from './labelIntelligence';
 import './demo-pack.css';
 import {campaignKey,type PitchCampaign} from './labelPitch';
+import {makeAcousticProfile} from './acousticMatch';
 
 type Tags=NonNullable<AudioReport['musicTags']>;
 type Track={file:File;title:string;style:string;confirmed:boolean;report?:AudioReport;tags?:Tags;status:string;error?:string};
@@ -80,7 +81,7 @@ export default function DemoPack({classify,onBack,active}:Props){
     }finally{if(alive.current)setRunning(false);}
   }
   function transfer(name?:string){
-    const c:PitchCampaign={artist,bio:'',playlist,unreleased:release==='unreleased',tracks:tracks.map(t=>({title:t.title,style:t.style,confirmed:t.confirmed,bpm:t.report?.bpm??undefined}))};
+    const c:PitchCampaign={artist,bio:'',playlist,unreleased:release==='unreleased',tracks:tracks.map(t=>({title:t.title,style:t.style,confirmed:t.confirmed,bpm:t.report?.bpm??undefined,acoustic:t.report?makeAcousticProfile(t.report):undefined}))};
     if(!c.tracks.length){location.hash='#label-desk'+(name?'?label='+encodeURIComponent(name):'');return;}
     try{if(localStorage.getItem(campaignKey)&&!window.confirm('Replace current Label Desk demo details with this pack? Existing label statuses and notes stay; review saved drafts before sending.'))return;localStorage.setItem(campaignKey,JSON.stringify(c));location.hash='#label-desk'+(name?'?label='+encodeURIComponent(name):'');}catch{setNotice('Unable to transfer this pack: browser storage unavailable.');}
   }

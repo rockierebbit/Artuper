@@ -23,3 +23,8 @@
 .label-desk .desk-warning ul{margin:.4em 0;padding-left:20px;font-size:.87rem}
 .label-desk fieldset{border:1px solid #ffffff20;padding:12px;border-radius:8px}
 .label-desk .desk-notice{position:sticky;bottom:12px;padding:12px;border:1px solid #8acbff77;background:#182a3a;border-radius:8px;color:#fff;cursor:pointer}
+.label-desk .live-research{display:flex;flex-direction:column;gap:12px}
+.label-desk .live-research progress{width:100%;height:8px;accent-color:var(--studio-accent,#9cdaff)}
+.label-desk .live-research .desk-query-list button{display:inline-block;margin-left:6px;padding:4px 8px;font-size:.75rem}
+.label-desk .live-research .desk-query-list p{margin:4px 0}
+.label-desk .desk-section details>.studio-item-card{margin-top:10px;overflow-wrap:anywhere}

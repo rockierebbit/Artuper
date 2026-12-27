@@ -7,7 +7,7 @@ export function buildResearchQueries(styles:string,artists:string,year:number):R
   const items:Array<[string,string]>=[];
   for(const style of genres){
     const quoted='"'+style.replace(/"/g,'')+'"';
-    items.push(['Recent releases',quoted+' techno label releases '+date],['Beatport','site:beatport.com/release/ '+quoted+' '+date],['Bandcamp','site:bandcamp.com '+quoted+' record label '+date],['LabelRadar','site:labelradar.com/labels '+quoted+' portal'],['Discogs','site:discogs.com/label '+quoted],['Official demo pages',quoted+' ("send demos" OR "demo submission" OR "submit demo")']);
+    items.push(['Recent releases',quoted+' techno label releases '+date],['Beatport','site:beatport.com/release/ '+quoted+' '+date],['Beatport labels','site:beatport.com/label/ '+quoted],['Bandcamp','site:bandcamp.com '+quoted+' record label '+date],['LabelRadar','site:labelradar.com/labels '+quoted+' portal'],['Discogs','site:discogs.com/label '+quoted],['Official demo pages',quoted+' ("send demos" OR "demo submission" OR "submit demo")']);
   }
   const neighbouring:Record<string,string[]>={acidtechno:['acid rave','303 techno','acid trance'],hardtrance:['neo rave','hard techno trance','tech trance'],cinematictechno:['cinematic hard trance','melodic peak time techno','emotional techno'],peaktimetechno:['driving techno','mainstage techno'],hardtechno:['industrial techno','neo rave'],hypnotictechno:['raw techno','hardgroove'],neorave:['rave techno','hard trance']};
   const variants=[...new Set(genres.flatMap(s=>neighbouring[normalizeStyle(s)]??[]))].slice(0,12);

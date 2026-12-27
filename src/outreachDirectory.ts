@@ -191,7 +191,7 @@ const djs: DirectoryEntry[] = [
   },
 ];
 
-export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...labelPrestigeExpansion, ...demoRouteExpansion.filter(e=>e.kind==='Label'), ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion, ...demoRouteExpansion.filter(e=>e.kind==='DJ')];
+export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...labelPrestigeExpansion, ...researchLabelExpansion, ...demoRouteExpansion.filter(e=>e.kind==='Label'), ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion, ...demoRouteExpansion.filter(e=>e.kind==='DJ')];
 
 export function instagramHandle(value: string) {
   try {
@@ -240,3 +240,5 @@ import {outreachCatalogExpansion} from './outreachCatalogExpansion';
 import {demoRouteExpansion} from './demoRouteExpansion';
 
 import {labelPrestigeExpansion} from './labelPrestigeExpansion';
+
+import {researchLabelExpansion} from './researchLabelExpansion';

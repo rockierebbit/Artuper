@@ -11,9 +11,9 @@ import ReleaseOutreach from './ReleaseOutreach';
 import ReleaseProjectsPanel from './ReleaseProjectsPanel';
 import useReleaseWorkspace from './useReleaseWorkspace';
 import DemoPack from './DemoPack';
-import LabelDesk from './LabelDesk';
 import ReleaseJourney, {PromotionDirection, hashForStep, journeyPath, stepFromHash, type JourneyStep} from './ReleaseJourney';
 import React,{useState} from 'react';
+const LabelDesk=React.lazy(()=>import('./LabelDesk'));
 import {createRoot} from 'react-dom/client';
 import './style.css';
 import './workflow.css';
@@ -846,6 +846,6 @@ function App() {
         {path.includes('video') && <button type="button" onClick={() => go('video')}>Open Video Studio</button>}
       </div>
     </div>
-  </ReleaseJourney></div><div hidden={!demoMode}><DemoPack active={demoMode} classify={classifyMusic} onBack={()=>{go('project');window.scrollTo(0,0)}}/></div>{deskHash&&<LabelDesk initialLabel={new URLSearchParams(deskHash.split('?')[1]??'').get('label')??''} onBack={()=>{go('outreach');window.scrollTo(0,0)}}/>}</>;
+  </ReleaseJourney></div><div hidden={!demoMode}><DemoPack active={demoMode} classify={classifyMusic} onBack={()=>{go('project');window.scrollTo(0,0)}}/></div>{deskHash&&<React.Suspense fallback={<main className="workspace"><p role="status">Loading Label Desk…</p></main>}><LabelDesk initialLabel={new URLSearchParams(deskHash.split('?')[1]??'').get('label')??''} onBack={()=>{go('outreach');window.scrollTo(0,0)}}/></React.Suspense>}</>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
