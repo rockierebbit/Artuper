@@ -177,6 +177,7 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
           <p><strong>{entry.route === 'submission' ? (kind === 'Label' ? 'How to send a demo' : 'How to submit') : 'Next step'}</strong> · {entry.guidance}</p>
           <div className="studio-card-actions">
             <a href={entry.url} target="_blank" rel="noreferrer">{entry.privateResearch && entry.route === 'research' ? 'Research label' : openLabel(entry)}</a>
+            {entry.kind === 'Label' && <a href={'#label-desk?label='+encodeURIComponent(entry.name)}>Prepare personal pitch</a>}
             {entry.kind === 'Label' && <a href={researchSearch(entry.name, 'latest releases Beatport Bandcamp')} target="_blank" rel="noreferrer">Recent releases</a>}
             {handle && <a href={'https://ig.me/m/' + handle} target="_blank" rel="noreferrer">Open Instagram DM</a>}
             {ready && <button type="button" className="workspace-button-secondary" disabled={saved}

@@ -1,0 +1,137 @@
+import {useEffect,useMemo,useState} from 'react';
+import {findOutreach,type DirectoryEntry} from './outreachDirectory';
+import {rankDemoPack,makeDemoPackCsv} from './demoPackRanking';
+import {labelProfile,sortContactRows} from './labelIntelligence';
+import LabelIntelligence from './LabelProfileCard';
+import PrivateLabelResearch from './PrivateLabelResearch';
+import {loadResearch,researchSearch,safeWebUrl} from './labelResearch';
+import {buildResearchQueries,researchBrief} from './labelRadarResearch';
+import {blankCampaign,blankNotes,campaignKey,notesKey,createPitch,pitchWarnings,labelRules,selectedTracks,followUp,type PitchCampaign,type PitchNotes,type PitchTrack} from './labelPitch';
+import './label-desk.css';
+
+type Stage='research'|'ready'|'sent'|'reply'|'passed'|'signed';
+type RecordRow={notes:PitchNotes;stage:Stage;sentAt?:string;followedAt?:string;subject?:string;body?:string;draftBasis?:string};
+const emptyRow=():RecordRow=>({notes:blankNotes(),stage:'research'});
+const load=<T,>(key:string,fallback:T):T=>{try{const value=JSON.parse(localStorage.getItem(key)??'null');return value&&typeof value==='object'?value:fallback;}catch{return fallback;}};
+const save=(key:string,value:unknown)=>{try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}};
+const safeCampaign=()=>{const c=load(campaignKey,blankCampaign());return Array.isArray(c.tracks)&&c.tracks.length&&typeof c.artist==='string'&&c.tracks.every(t=>typeof t.title==='string'&&typeof t.style==='string')?{...blankCampaign(),...c}:blankCampaign();};
+const safeRecords=()=>{const raw=load<Record<string,RecordRow>>(notesKey,{});return Object.fromEntries(Object.entries(raw).filter(([,v])=>v&&v.notes&&Array.isArray(v.notes.selection)).map(([k,v])=>[k,{...v,notes:{...blankNotes(),...v.notes}}]));};
+const statuses:Record<Stage,string>={research:'Research',ready:'Ready',sent:'Sent',reply:'Reply',passed:'Passed',signed:'Signed'};
+const link=(url:string,label:string)=>safeWebUrl(url)?<a href={url} target="_blank" rel="noopener noreferrer">{label}</a>:null;
+function download(name:string,data:string,type:string){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+export function openLabelDeskUrl(name?:string){return '#label-desk'+(name?'?label='+encodeURIComponent(name):'');}
+export function stashPack(c:PitchCampaign){return save(campaignKey,c);}
+export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initialLabel:string}){
+ const [campaign,setCampaign]=useState(safeCampaign);
+ const [records,setRecords]=useState(safeRecords);
+ const [imported,setImported]=useState(loadResearch);
+ const [selected,setSelected]=useState(initialLabel);
+ const [filter,setFilter]=useState('');
+ const [sort,setSort]=useState<'fit'|'prestige'>('fit');
+ const [stageFilter,setStageFilter]=useState<'all'|Stage>('all');
+ const [routeOnly,setRouteOnly]=useState(false);
+ const [adjacent,setAdjacent]=useState(true);
+ const [limit,setLimit]=useState(15);
+ const [artists,setArtists]=useState(()=>load('artuper.label-desk.research.v1',{artists:'',styles:''}).artists);
+ const [extraStyles,setExtraStyles]=useState(()=>load('artuper.label-desk.research.v1',{artists:'',styles:''}).styles);
+ useEffect(()=>{save('artuper.label-desk.research.v1',{artists,styles:extraStyles});},[artists,extraStyles]);
+ const [reviewed,setReviewed]=useState<string[]>(()=>load('artuper.label-desk.reviewed.v1',[]));
+ useEffect(()=>{save('artuper.label-desk.reviewed.v1',reviewed);},[reviewed]);
+ const [notice,setNotice]=useState('');
+ const [storageOK,setStorageOK]=useState(true);
+ const [draftEdit,setDraftEdit]=useState(false);
+ const [showResearch,setShowResearch]=useState(false);
+ const [confirmClear,setConfirmClear]=useState(false);
+ useEffect(()=>{setStorageOK(save(campaignKey,campaign)&&save(notesKey,records));},[campaign,records]);
+ useEffect(()=>{if(initialLabel)setSelected(initialLabel);window.scrollTo(0,0);},[initialLabel]);
+ const styles=[...new Set(campaign.tracks.flatMap(t=>t.style.split(/[;,/]/).map(s=>s.trim()).filter(Boolean)))].join(' / ');
+ const researchStyles=extraStyles.trim()||styles;
+ const directory=useMemo(()=>findOutreach('Label','',false,true,imported).map(x=>x.entry),[imported]);
+ const ranked=useMemo(()=>rankDemoPack(campaign.tracks,'Label',imported,adjacent),[campaign.tracks,imported,adjacent]);
+ const matchByName=new Map(ranked.map(r=>[r.entry.name,r]));
+ const all=styles?ranked:directory.map(entry=>({entry,coverage:0,direct:0,score:0,tracks:[]}));
+ // Preserve previously selected/sent candidates even if genre filters later change.
+ const visible=sortContactRows([...all,...directory.filter(e=>!all.some(r=>r.entry.name===e.name)&&(records[e.name]||e.name===selected||!!filter&&e.name.toLowerCase().includes(filter.toLowerCase()))).map(entry=>({entry,coverage:0,direct:0,score:0,tracks:[]}))],sort).filter(r=>(!routeOnly||r.entry.route==='submission')&&(!filter||r.entry.name.toLowerCase().includes(filter.toLowerCase()))&&(stageFilter==='all'||(records[r.entry.name]?.stage??'research')===stageFilter));
+ const entry=directory.find(e=>e.name===selected);
+ const record=records[selected]??emptyRow();
+ const notes=record.notes;
+ const pitch=entry?createPitch(campaign,notes,entry):{subject:'',body:''};
+ const subject=record.subject??pitch.subject,body=record.body??pitch.body;
+ const basis=JSON.stringify([campaign,notes.recipient,notes.reference,notes.referenceUrl,notes.observation,notes.confirmed,notes.personalLine,notes.tone,notes.selection]);
+ const warnings=entry?pitchWarnings(campaign,notes,entry):[];
+ if(record.body!==undefined&&record.draftBasis&&record.draftBasis!==basis)warnings.push('Demo details or pitch notes changed. Regenerate and review your custom draft before sending.');
+ const rules=entry?labelRules(entry):null;
+ const queries=buildResearchQueries(researchStyles,artists,new Date().getFullYear());
+ const stats=Object.values(records);
+ const patch=(changes:Partial<PitchCampaign>)=>setCampaign(c=>({...c,...changes}));
+ const patchTrack=(index:number,change:Partial<PitchTrack>)=>setCampaign(c=>({...c,tracks:c.tracks.map((t,i)=>i===index?{...t,...change}:t)}));
+ function update(next:Partial<RecordRow>){if(!entry)return;setRecords(previous=>({...previous,[selected]:{...(previous[selected]??emptyRow()),...next}}));}
+ function note(next:Partial<PitchNotes>){update({notes:{...notes,...next}});}
+ function select(name:string){setSelected(name);setDraftEdit(false);setNotice('');requestAnimationFrame(()=>document.getElementById('label-pitch-editor')?.scrollIntoView({block:'start',behavior:'smooth'}));}
+ async function copy(value:string,message:string){try{await navigator.clipboard.writeText(value);setNotice(message);}catch{setNotice('Clipboard unavailable. Select and copy the text manually.');}}
+ const due=record.sentAt&&!record.followedAt&&record.stage==='sent'&&Date.now()-Date.parse(record.sentAt)>=21*86400000;
+ return <main className="workspace label-desk">
+  <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Label Desk</span><button className="workspace-button-secondary" onClick={onBack}>Release studio</button></header>
+  <article className="workflow-card">
+   <div className="workflow-heading"><h1>Find the right label.</h1><p className="workflow-question">Research, personalise and track every demo submission.</p><p>Start with your listening links, or bring in your analysed Demo Pack. No audio upload required. Nothing is sent automatically.</p></div>
+   <div className="workflow-content">
+    <section className="desk-section"><div className="desk-heading"><h2>Your demos</h2><a href="#demo-pack">Analyse three audio files</a></div>
+      <div className="desk-fields"><label>Artist<input value={campaign.artist} onChange={e=>patch({artist:e.target.value})} placeholder="Your artist name"/></label><label>Private playlist URL<input type="url" value={campaign.playlist} onChange={e=>patch({playlist:e.target.value})} placeholder="SoundCloud private listening link"/></label></div>
+      <label>One-line bio (optional, factual)<input value={campaign.bio} onChange={e=>patch({bio:e.target.value})} placeholder="Your own short artist introduction"/></label>
+      <label className="desk-check"><input type="checkbox" checked={campaign.unreleased} onChange={e=>patch({unreleased:e.target.checked})}/> All tracks are unreleased and available for consideration</label>
+      <div className="desk-tracks">{campaign.tracks.map((t,i)=><div className="studio-item-card" key={i}><label>Track title<input value={t.title} onChange={e=>patchTrack(i,{title:e.target.value})}/></label>
+       <label>Styles<input value={t.style} onChange={e=>patchTrack(i,{style:e.target.value,confirmed:false})} placeholder="Acid Techno / Hard Trance / Cinematic Techno"/></label>
+       <label className="desk-check"><input type="checkbox" checked={t.confirmed} disabled={!t.style.trim()} onChange={e=>patchTrack(i,{confirmed:e.target.checked})}/> I confirm these styles</label>
+       <div className="desk-fields"><label>BPM<input type="number" min="40" max="240" value={t.bpm??''} onChange={e=>patchTrack(i,{bpm:e.target.value?Number(e.target.value):undefined})}/></label><label>Individual private link<input type="url" value={t.link??''} onChange={e=>patchTrack(i,{link:e.target.value})} placeholder="Optional"/></label></div>
+       {campaign.tracks.length>1&&<button className="workspace-button-secondary" onClick={()=>{if(Object.values(records).some(r=>r.notes.selection.length)){setNotice('Track selection has changed. Review each pitch before sending.');setRecords(old=>Object.fromEntries(Object.entries(old).map(([k,v])=>[k,{...v,notes:{...v.notes,selection:[]},subject:undefined,body:undefined}])));}patch({tracks:campaign.tracks.filter((_,index)=>index!==i)});}}>Remove track</button>}</div>)}</div>
+      <div className="workspace-inline-actions"><button className="workspace-button-secondary" disabled={campaign.tracks.length>=10} onClick={()=>patch({tracks:[...campaign.tracks,{title:'',style:campaign.tracks[0]?.style??'',confirmed:false}]})}>Add track</button><button className="workspace-button-secondary" onClick={()=>download('artuper-label-desk-backup.json',JSON.stringify({campaign,records},null,2),'application/json')}>Export campaign & drafts</button></div>
+      <small>{storageOK?'Saved in this browser. Private links and drafts are stored locally unless you copy or export them.':'Browser storage is unavailable. Export before leaving.'} Links are not access-tested automatically.</small>
+    </section>
+    <section className="desk-section"><div className="desk-heading"><h2>Deep label research</h2><button className="workspace-button-secondary" onClick={()=>setShowResearch(v=>!v)}>{showResearch?'Hide research plan':'Expand research plan'}</button></div>
+      <p>Search each style and reference artist across independent catalogues, recent releases and official intake pages. Add new verified sources or leads to the directory.</p>
+      {showResearch&&<><label>Research styles<input value={extraStyles} placeholder={styles||'e.g. Acid Techno / Hard Trance / Cinematic Techno'} onChange={e=>{setExtraStyles(e.target.value);setReviewed([]);}}/></label><label>Reference artists (comma-separated, optional)<input value={artists} onChange={e=>{setArtists(e.target.value);setReviewed([]);}} placeholder="Artists with a similar sound"/></label>
+      <div className="workspace-inline-actions"><button className="workspace-button-primary" disabled={!queries.length} onClick={()=>void copy(researchBrief(researchStyles,artists,new Date().getFullYear(),directory.map(e=>e.name)),'Research brief copied. Paste into a web research assistant, then import returned JSON.')}>Copy deep-research brief</button><span>{reviewed.filter(q=>queries.some(x=>x.query===q)).length}/{queries.length} searches reviewed</span></div>
+      <div className="desk-query-list">{queries.map(q=><div key={q.query}><label className="desk-check"><input type="checkbox" checked={reviewed.includes(q.query)} onChange={e=>setReviewed(old=>e.target.checked?[...old,q.query]:old.filter(x=>x!==q.query))}/>{q.source}</label><a href={q.url} target="_blank" rel="noreferrer">{q.query}</a></div>)}</div>
+      <small>These are live search links and a research brief, not an automated crawler. Imported results need review. Search shares only the entered genres and reference artists, not demo links.</small></>}
+      <PrivateLabelResearch rows={imported} onChange={setImported} style={researchStyles}/>
+    </section>
+    <section className="desk-section"><h2>Submission shortlist</h2>
+      <div className="desk-stats"><span><strong>{directory.length}</strong> directory labels</span><span><strong>{ranked.length}</strong> style leads</span><span><strong>{ranked.filter(r=>r.direct>0).length}</strong> direct tags</span><span><strong>{stats.filter(r=>r.stage==='sent'||r.sentAt).length}</strong> sent</span></div>
+      <div className="desk-fields"><label>Find label<input type="search" value={filter} onChange={e=>{setFilter(e.target.value);setLimit(15);}} placeholder="Label name"/></label><label>Sort<select value={sort} onChange={e=>setSort(e.target.value as 'fit'|'prestige')}><option value="fit">Musical fit first</option><option value="prestige">Prestige first</option></select></label><label>Stage<select value={stageFilter} onChange={e=>setStageFilter(e.target.value as typeof stageFilter)}><option value="all">All stages</option>{Object.entries(statuses).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label></div>
+      <div className="workspace-inline-actions"><label className="desk-check"><input type="checkbox" checked={adjacent} onChange={e=>setAdjacent(e.target.checked)}/> Include adjacent styles</label><label className="desk-check"><input type="checkbox" checked={routeOnly} onChange={e=>setRouteOnly(e.target.checked)}/> Listed demo routes only</label><button className="workspace-button-secondary" onClick={()=>download('artuper-label-matches.csv',makeDemoPackCsv(ranked,campaign.tracks),'text/csv;charset=utf-8')} disabled={!ranked.length}>Export all {ranked.length} matches</button></div>
+      <p>{visible.length} labels in this view. Fit is based on catalogue tags, not an acceptance prediction.</p>
+      <div className="desk-shortlist">{visible.slice(0,limit).map(r=>{const p=labelProfile(r.entry);return <button key={r.entry.name} className={'desk-label-row'+(selected===r.entry.name?' selected':'')} onClick={()=>select(r.entry.name)}><span><strong>{r.entry.name}</strong><small>{p?.tier??'Not assessed'} · {r.entry.route==='submission'?'Listed demo route':'Research route'}</small></span><span><small>{styles?r.coverage+'/'+campaign.tracks.length+' tracks · '+r.direct+' direct':'Unranked'}</small><small>{statuses[records[r.entry.name]?.stage??'research']}</small></span></button>})}</div>
+      {visible.length>limit&&<button className="workspace-button-secondary" onClick={()=>setLimit(v=>v+30)}>Show more ({visible.length-limit})</button>}
+    </section>
+    <section className="desk-section" id="label-pitch-editor"><h2>{entry?'Pitch to '+entry.name:'Personalised pitch'}</h2>
+     {!entry?<p>Select a label above to prepare and save a dedicated pitch.</p>:<>
+      <div className="studio-item-card"><p>{entry.evidence}</p><p>{link(entry.evidenceUrl,'Catalogue evidence')} · {link(researchSearch(entry.name,'latest releases Beatport Bandcamp'),'Recent releases')} · {link(entry.url,entry.route==='submission'?'Open demo instructions':'Research route')} · {link(researchSearch(entry.name,'official demo submissions contact A&R'),'Find current demo route')}</p>
+       <LabelIntelligence entry={entry}/><p><strong>Submission guidance:</strong> {entry.guidance}</p>
+       {entry.importedEvidence&&<p><strong>Imported research (unverified):</strong> {entry.importedEvidence.referenceArtist} {entry.importedEvidence.referenceTitle} {link(entry.importedEvidence.referenceUrl??'','Reference')} {link(entry.importedEvidence.submissionEvidenceUrl??'','Candidate route')} {entry.importedEvidence.submissionNotes}</p>}
+       {matchByName.get(entry.name)&&<ul>{campaign.tracks.map((t,i)=><li key={i}>{t.title||'Track '+(i+1)}: {matchByName.get(entry.name)?.tracks[i]?.tag||'No tag match'}</li>)}</ul>}
+      </div>
+      <div className="desk-fields"><label>Recipient name (only if known)<input value={notes.recipient} onChange={e=>note({recipient:e.target.value})} placeholder="A&R name, or leave empty"/></label><label>Tone<select value={notes.tone} onChange={e=>note({tone:e.target.value as PitchNotes['tone']})}><option value="direct">Direct & natural</option><option value="warm">Slightly warmer</option><option value="brief">Very short</option></select></label></div>
+      <fieldset><legend>Select tracks for this label {rules?.individual?'(individual upload)':''}</legend>{campaign.tracks.map((t,i)=><label className="desk-check" key={i}><input type={rules?.individual?'radio':'checkbox'} name="selected-track" checked={notes.selection.length?notes.selection.includes(i):rules?.individual?i===0:true} onChange={e=>{const current=notes.selection.length?notes.selection:rules?.individual?[0]:campaign.tracks.map((_,j)=>j);note({selection:rules?.individual?[i]:e.target.checked?[...current,i]:current.filter(j=>j!==i).length?current.filter(j=>j!==i):[-1]});}}/>{t.title||'Track '+(i+1)}</label>)}</fieldset>
+      <div className="desk-fields"><label>Reference release / artist<input value={notes.reference} onChange={e=>note({reference:e.target.value,confirmed:false})} placeholder="A release you actually checked"/></label><label>Evidence URL<input type="url" value={notes.referenceUrl} onChange={e=>note({referenceUrl:e.target.value,confirmed:false})} placeholder="Official catalogue or Beatport release"/></label></div>
+      <label>Your own observation (a complete, honest sentence)<textarea rows={2} value={notes.observation} onChange={e=>note({observation:e.target.value,confirmed:false})} placeholder="e.g. The trance-like breakdown against the driving kick on [release] made me think of these tracks."/></label>
+      <label className="desk-check"><input type="checkbox" disabled={!notes.reference.trim()||!safeWebUrl(notes.referenceUrl)||!notes.observation.trim()} checked={notes.confirmed} onChange={e=>note({confirmed:e.target.checked})}/> I checked the release and this is my genuine observation</label>
+      <label>Optional personal line (replaces the reference line)<textarea rows={2} value={notes.personalLine} onChange={e=>note({personalLine:e.target.value})} placeholder="Why you're sending to this particular label"/></label>
+      <label className="desk-check"><input type="checkbox" checked={notes.routeChecked} onChange={e=>note({routeChecked:e.target.checked})}/> I checked the current official submission route and requirements</label>
+      {rules?.exclusive&&<label className="desk-check"><input type="checkbox" checked={notes.exclusiveClear} onChange={e=>note({exclusiveClear:e.target.checked})}/> I can offer these demos exclusively; no conflicting submissions</label>}
+      {rules?.individual&&<p>Use the required single-track uploader. A playlist is not a substitute. The pitch below is optional text for the form.</p>}
+      {warnings.length>0&&<div className="desk-warning" role="status"><strong>Before sending</strong><ul>{warnings.map(w=><li key={w}>{w}</li>)}</ul></div>}
+      <div className="desk-heading"><h3>Draft in English</h3><button className="workspace-button-secondary" onClick={()=>{setDraftEdit(v=>!v);if(!draftEdit)update({subject,body,draftBasis:basis});}}>{draftEdit?'Done editing':'Edit draft'}</button></div>
+      <label>Subject<input value={subject} readOnly={!draftEdit} onChange={e=>update({subject:e.target.value})}/></label><label>Message<textarea rows={10} value={body} readOnly={!draftEdit} onChange={e=>update({body:e.target.value})}/></label>
+      {record.body!==undefined&&<p><small>Custom edits are saved; regenerate if you change the selected tracks or notes.</small> <button className="workspace-button-secondary" onClick={()=>{update({subject:undefined,body:undefined,draftBasis:undefined});setDraftEdit(false);}}>Regenerate from current details</button></p>}
+      <div className="workspace-inline-actions"><button disabled={!subject} onClick={()=>void copy(subject,'Subject copied.')}>Copy subject</button><button className="workspace-button-primary" disabled={!body} onClick={()=>void copy(body,'Message copied. Review and send yourself.')}>Copy message</button><button disabled={warnings.length>0||!body} onClick={()=>{update({stage:'ready'});setNotice('Marked ready, not sent.');}}>Mark ready</button><button disabled={warnings.length>0||!body||!!record.sentAt} onClick={()=>{update({stage:'sent',sentAt:new Date().toISOString(),subject,body,draftBasis:basis});setNotice('Marked sent manually. No message was sent by Artuper.');}}>Mark sent</button></div>
+      <label>Submission status<select value={record.stage} onChange={e=>{const stage=e.target.value as Stage;if(stage==='sent'||stage==='ready')return;update({stage});}}>{Object.entries(statuses).map(([id,label])=><option key={id} value={id} disabled={id==='sent'&&record.stage!=='sent'||id==='ready'&&record.stage!=='ready'}>{label}</option>)}</select></label>
+      {record.sentAt&&<p>Marked sent on {new Date(record.sentAt).toLocaleDateString()}. {record.followedAt?'Follow-up recorded.':due?'A single follow-up is due if the label permits it.':'Wait at least 21 days and respect the label’s policy.'}</p>}
+      {due&&<div className="workspace-inline-actions"><button onClick={()=>void copy(followUp(campaign,entry,notes),'Follow-up copied; only send if permitted.')}>Copy one follow-up</button><button onClick={()=>update({followedAt:new Date().toISOString()})}>Record follow-up</button></div>}
+     </>}
+    </section>
+    <section className="desk-section"><details><summary>Reset campaign</summary><p>Clears local track links, pitches and statuses; imported research stays intact.</p>{confirmClear?<div className="workspace-inline-actions"><button onClick={()=>{setCampaign(blankCampaign());setRecords({});setSelected('');setConfirmClear(false);}}>Confirm reset</button><button onClick={()=>setConfirmClear(false)}>Cancel</button></div>:<button onClick={()=>setConfirmClear(true)}>Reset campaign</button>}</details></section>
+    {notice&&<p className="desk-notice" role="status" onClick={()=>setNotice('')}>{notice}</p>}
+   </div>
+  </article>
+ </main>;
+}

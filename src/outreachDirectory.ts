@@ -13,6 +13,7 @@ export type DirectoryEntry = {
   guidance: string;
   checkedAt?: string;
   privateResearch?: boolean;
+  importedEvidence?: {referenceTitle?: string; referenceArtist?: string; referenceUrl?: string; submissionEvidenceUrl?: string; submissionNotes?: string; catalogueUrl?: string};
   djTier?: 'Specialist' | 'Established';
 };
 
@@ -210,7 +211,7 @@ export function findOutreach(kind: OutreachKind, query: string, routeOnly: boole
   const catalog = [...outreachDirectory.map(entry => {
     const own = entry.kind === 'Label' ? privateByName.get(normalizeStyle(entry.name)) : undefined;
     return own ? {...entry, relatedStyles: [...(entry.relatedStyles ?? []), ...(own.relatedStyles ?? [])],
-      evidence: entry.evidence + ' Your imported reference: ' + own.evidence} : entry;
+      evidence: entry.evidence + ' Your imported reference: ' + own.evidence, importedEvidence: own.importedEvidence} : entry;
   }), ...imported.filter(row => !outreachDirectory.some(entry => entry.kind === row.kind && normalizeStyle(entry.name) === normalizeStyle(row.name)))];
   return catalog.flatMap((entry, order) => {
     if (entry.kind !== kind || (routeOnly && entry.route === 'research')) return [];

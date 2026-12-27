@@ -8,6 +8,7 @@ import type {OutreachKind} from './outreachDirectory';
 import LabelIntelligence,{LabelSort} from './LabelProfileCard';
 import {labelProfile,sortContactRows} from './labelIntelligence';
 import './demo-pack.css';
+import {campaignKey,type PitchCampaign} from './labelPitch';
 
 type Tags=NonNullable<AudioReport['musicTags']>;
 type Track={file:File;title:string;style:string;confirmed:boolean;report?:AudioReport;tags?:Tags;status:string;error?:string};
@@ -78,6 +79,11 @@ export default function DemoPack({classify,onBack,active}:Props){
       if(alive.current)setNotice(incomplete?'Some analysis is incomplete. You can enter or confirm a style and retry individual tracks.':'Analysis finished. Confirm the genre estimates before researching submissions.');
     }finally{if(alive.current)setRunning(false);}
   }
+  function transfer(name?:string){
+    const c:PitchCampaign={artist,bio:'',playlist,unreleased:release==='unreleased',tracks:tracks.map(t=>({title:t.title,style:t.style,confirmed:t.confirmed,bpm:t.report?.bpm??undefined}))};
+    if(!c.tracks.length){location.hash='#label-desk'+(name?'?label='+encodeURIComponent(name):'');return;}
+    try{if(localStorage.getItem(campaignKey)&&!window.confirm('Replace current Label Desk demo details with this pack? Existing label statuses and notes stay; review saved drafts before sending.'))return;localStorage.setItem(campaignKey,JSON.stringify(c));location.hash='#label-desk'+(name?'?label='+encodeURIComponent(name):'');}catch{setNotice('Unable to transfer this pack: browser storage unavailable.');}
+  }
   function exportRows(){
     const allKinds=(['Label','DJ','Playlist'] as const).flatMap(k=>sortContactRows(rankDemoPack(profile,k,imported,adjacent),k==='Label'?sort:'fit'));
     const blob=new Blob([makeDemoPackCsv(allKinds,profile)],{type:'text/csv;charset=utf-8'});
@@ -90,7 +96,7 @@ export default function DemoPack({classify,onBack,active}:Props){
     '', 'Thanks for listening!',artist.trim()
   ].join('\n'):'';
   return <main className="workspace demo-pack">
-    <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Demo Pack</span><button className="workspace-button-secondary" onClick={onBack}>Release studio</button></header>
+    <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Demo Pack</span><button className="workspace-button-secondary" onClick={onBack}>Release studio</button><button className="workspace-button-primary" disabled={running} onClick={()=>transfer()}>Open Label Desk</button></header>
     <article className="workflow-card">
       <div className="workflow-heading"><h1>Three tracks. One demo pack.</h1><p className="workflow-question">Find labels and DJs for the whole playlist — or individual tracks.</p><p>Analyse each track, confirm its style and compare matches across the local catalogue. Audio stays on this device.</p></div>
       <div className="workflow-content">
@@ -135,7 +141,7 @@ export default function DemoPack({classify,onBack,active}:Props){
             <p>{row.entry.evidence}</p>
             <LabelIntelligence entry={row.entry}/>
             <p><small>{row.entry.checkedAt?'Recorded source review: '+row.entry.checkedAt:'No recorded live route verification.'} {row.entry.guidance}</small></p>
-            <div className="demo-pack-links">{safeWebUrl(row.entry.url)&&<a href={row.entry.url} target="_blank" rel="noopener noreferrer">{row.entry.route==='submission'?'Listed submission link':row.entry.route==='instagram'?'DJ profile':'Research link'}</a>}{safeWebUrl(row.entry.evidenceUrl)&&<a href={row.entry.evidenceUrl} target="_blank" rel="noopener noreferrer">Catalogue/source</a>}</div>
+            <div className="demo-pack-links">{row.entry.kind==='Label'&&<button disabled={running} onClick={()=>transfer(row.entry.name)}>Prepare personal pitch</button>}{safeWebUrl(row.entry.url)&&<a href={row.entry.url} target="_blank" rel="noopener noreferrer">{row.entry.route==='submission'?'Listed submission link':row.entry.route==='instagram'?'DJ profile':'Research link'}</a>}{safeWebUrl(row.entry.evidenceUrl)&&<a href={row.entry.evidenceUrl} target="_blank" rel="noopener noreferrer">Catalogue/source</a>}</div>
           </article>)}
           {filtered.length>12&&<button onClick={()=>setShowAll(v=>!v)}>{showAll?'Show first 12':'Show all '+filtered.length+' matches'}</button>}
         </section>

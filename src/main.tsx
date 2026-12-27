@@ -11,6 +11,7 @@ import ReleaseOutreach from './ReleaseOutreach';
 import ReleaseProjectsPanel from './ReleaseProjectsPanel';
 import useReleaseWorkspace from './useReleaseWorkspace';
 import DemoPack from './DemoPack';
+import LabelDesk from './LabelDesk';
 import ReleaseJourney, {PromotionDirection, hashForStep, journeyPath, stepFromHash, type JourneyStep} from './ReleaseJourney';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -681,6 +682,7 @@ function App() {
   const [videoPlan, setVideoPlan] = useState<{revision: number; value: CreativeSelection} | null>(null);
   const [requestedStep, setRequestedStep] = useState(() => stepFromHash(location.hash));
   const [demoMode,setDemoMode]=useState(location.hash==='#demo-pack');
+  const [deskHash,setDeskHash]=useState(location.hash.startsWith('#label-desk')?location.hash:'');
   const [guestCategory, setGuestCategory] = useState<OutreachKind>('Label');
   const [showProfileEditor, setShowProfileEditor] = useState(location.hash === '#confirmed-track-profile');
   const step = track || requestedStep === 'outreach' ? requestedStep : 'project';
@@ -700,6 +702,7 @@ function App() {
     function restoreStep() {
       const hash = location.hash;
       setDemoMode(hash==='#demo-pack');
+      setDeskHash(hash.startsWith('#label-desk')?hash:'');
       if (hash === '#confirmed-track-profile') setShowProfileEditor(true);
       setRequestedStep(stepFromHash(hash));
     }
@@ -717,6 +720,7 @@ function App() {
     if (location.hash !== hash) history.pushState(null, '', hash);
     setRequestedStep(destination);
     setDemoMode(false);
+    setDeskHash('');
   }
 
   function loadCreative(selection: CreativeSelection) {
@@ -735,13 +739,14 @@ function App() {
     {clipTime && <div className="workflow-stat"><dt>Clip</dt><dd>{clipTime}</dd></div>}
   </dl>;
 
-  return <><div hidden={demoMode}><ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
+  return <><div hidden={demoMode||!!deskHash}><ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
     busy={busy} title={title} completed={{project: project !== null, track: selectedClip !== null, direction: Boolean(direction), campaign: draft && canDraft}}
-    onStep={go} demoAction={<button type="button" className="workspace-button-secondary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Demo Pack (3 tracks)</button>} saveAction={track && step !== 'project' && <>
+    onStep={go} demoAction={<><a className="workspace-button-primary" href="#label-desk">Label Desk</a><button type="button" className="workspace-button-secondary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Demo Pack (3 tracks)</button></>} saveAction={track && step !== 'project' && <>
       <button type="button" className="workspace-button-secondary" disabled={!dirty || busy} onClick={() => void save()}>{dirty ? 'Save release' : 'Release saved'}</button>
       {status && <small role="status">{status}</small>}
     </>}>
     <div className="workflow-page" hidden={step !== 'project'}>
+      <section className="studio-item-card"><h2>Find a label for your demos</h2><p>Research catalogues, prepare individual pitches and keep track of submissions. No audio upload needed.</p><a className="workspace-button-primary" href="#label-desk">Open Label Desk</a></section>
       <section className="studio-item-card"><h2>Pitch three tracks together</h2><p>Analyse a three-track playlist and find shared label and DJ matches.</p><button className="workspace-button-primary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Open Demo Pack</button></section>
       <FirstReleaseGuide hasTrack={track !== null} onNavigate={go}/>
       <ReleaseCommandCenter hasTrack={track !== null} artist={artist} title={title} hasAnalysis={analysis !== null}/>
@@ -795,6 +800,7 @@ function App() {
       </>}
       {!track && step === 'outreach' && <section className="release-outreach" aria-labelledby="outreach">
         <h2 id="outreach">Browse demo and promo contacts</h2>
+        <p><a className="workspace-button-primary" href="#label-desk">Open Label Desk — research &amp; personalised pitches</a></p>
         <p><button type="button" className="workspace-button-secondary" onClick={() => go('project')}>Open a release</button> to save contacts and prepare pitches.</p>
         <OutreachDiscovery kind={guestCategory} onKind={setGuestCategory} style="" ready={false} hasContact={() => false} onAdd={() => {}}/>
       </section>}
@@ -840,6 +846,6 @@ function App() {
         {path.includes('video') && <button type="button" onClick={() => go('video')}>Open Video Studio</button>}
       </div>
     </div>
-  </ReleaseJourney></div><div hidden={!demoMode}><DemoPack active={demoMode} classify={classifyMusic} onBack={()=>{go('project');window.scrollTo(0,0)}}/></div></>;
+  </ReleaseJourney></div><div hidden={!demoMode}><DemoPack active={demoMode} classify={classifyMusic} onBack={()=>{go('project');window.scrollTo(0,0)}}/></div>{deskHash&&<LabelDesk initialLabel={new URLSearchParams(deskHash.split('?')[1]??'').get('label')??''} onBack={()=>{go('outreach');window.scrollTo(0,0)}}/>}</>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

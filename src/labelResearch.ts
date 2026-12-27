@@ -1,4 +1,5 @@
 import type {DirectoryEntry} from './outreachDirectory';
+import {normalizeStyle} from './styleMatching';
 
 export const researchStorageKey = 'artuper.private-label-research.v1';
 export const safeWebUrl = (value: string): string => {
@@ -12,7 +13,8 @@ export function researchSearch(name: string, suffix = 'record label releases dem
   return 'https://www.google.com/search?' + new URLSearchParams({q: name + ' ' + suffix});
 }
 
-type ResearchRow = {name: string; styles?: string; evidence?: string; url?: string};
+type ResearchRow = {name: string; styles?: string; evidence?: string; url?: string; evidenceUrl?: string; importedEvidence?: DirectoryEntry['importedEvidence']};
+const stringField=(value:unknown,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
 const plain = (s: string) => s.replace(/^\*+|\*+$/g, '').trim();
 
 export function parseResearch(text: string, defaultStyle: string): DirectoryEntry[] {
@@ -24,7 +26,8 @@ export function parseResearch(text: string, defaultStyle: string): DirectoryEntr
     if (!Array.isArray(payload)) throw new Error('Expected a JSON array.');
     rows = payload.filter(row => row && typeof row.name === 'string').map(row => ({
       name: row.name, styles: Array.isArray(row.relatedStyles) && row.relatedStyles.length ? row.relatedStyles.filter((v: unknown) => typeof v === 'string').join(';') : Array.isArray(row.exactStyles) ? row.exactStyles.filter((v: unknown) => typeof v === 'string').join(';') : typeof row.styles === 'string' ? row.styles : '',
-      evidence: typeof row.evidence === 'string' ? row.evidence : '', url: typeof row.url === 'string' ? row.url : '',
+      evidence: stringField(row.evidence), url: stringField(row.url,2048), evidenceUrl:stringField(row.evidenceUrl,2048),
+      importedEvidence:{referenceTitle:stringField(row.importedEvidence?.referenceTitle??row.referenceTitle,180),referenceArtist:stringField(row.importedEvidence?.referenceArtist??row.referenceArtist,180),referenceUrl:safeWebUrl(stringField(row.importedEvidence?.referenceUrl??row.referenceUrl,2048)),submissionEvidenceUrl:safeWebUrl(stringField(row.importedEvidence?.submissionEvidenceUrl??row.submissionEvidenceUrl,2048)),submissionNotes:stringField(row.importedEvidence?.submissionNotes??row.submissionNotes),catalogueUrl:safeWebUrl(stringField(row.importedEvidence?.catalogueUrl??row.evidenceUrl,2048))},
     }));
   } else {
     // Accept the existing research document's "Labele do wysyłek" table without importing its DJ or purchased-track tables.
@@ -50,22 +53,25 @@ export function parseResearch(text: string, defaultStyle: string): DirectoryEntr
   const seen = new Set<string>();
   return rows.flatMap(row => {
     const name = row.name.trim().slice(0, 120);
-    const key = name.toLowerCase();
+    const key = normalizeStyle(name);
     if (!name || seen.has(key) || seen.size >= 500) return [];
     seen.add(key);
     const styles = (row.styles || defaultStyle).split(/[;,/]/).map(s => s.trim().slice(0, 100)).filter(Boolean);
     const url = safeWebUrl(row.url || '');
     return [{name, kind: 'Label' as const, route: 'research' as const, exactStyles: [], relatedStyles: styles,
       evidence: row.evidence?.trim().slice(0, 1000) || 'Imported research lead; no independent verification.',
-      url: url || researchSearch(name), evidenceUrl: url || researchSearch(name, 'discography releases'),
+      url: url || researchSearch(name), evidenceUrl: safeWebUrl(row.evidenceUrl || '') || url || researchSearch(name, 'discography releases'), importedEvidence:row.importedEvidence,
       guidance: 'Imported by you. Check recent releases, fit and the current submission route before pitching.',
       privateResearch: true}];
   });
 }
 
 export function mergeResearch(current: DirectoryEntry[], incoming: DirectoryEntry[]) {
-  const rows = new Map(current.map(row => [row.name.toLowerCase(), row]));
-  for (const row of incoming) rows.set(row.name.toLowerCase(), row);
+  const rows = new Map(current.map(row => [normalizeStyle(row.name), row]));
+  for (const row of incoming) {
+    const key=normalizeStyle(row.name), old=rows.get(key);
+    rows.set(key,old?{...row,relatedStyles:[...new Set([...(old.relatedStyles??[]),...(row.relatedStyles??[])])],evidence:old.evidence===row.evidence?row.evidence:[old.evidence,row.evidence].filter(Boolean).join(' | ').slice(0,1000),importedEvidence:{...old.importedEvidence,...Object.fromEntries(Object.entries(row.importedEvidence??{}).filter(([,v])=>v))}}:row);
+  }
   return [...rows.values()].slice(0, 500);
 }
 
