@@ -61,9 +61,9 @@ const labels: DirectoryEntry[] = [
   },
   {
     name: 'Outburst Records', kind: 'Label', route: 'research',
-    url: 'https://outburstrecords.com/pages/contact', exactStyles: ['Tech Trance'], relatedStyles: ['Hard Trance', 'Trance'],
-    evidence: 'The founder describes the tech-trance focus of Outburst.',
-    evidenceUrl: 'https://www.blackholerecordings.com/news/interview-mark-sherry',
+    url: 'https://outburstrecords.com/pages/contact', exactStyles: ['Tech Trance','Hard Trance','Peak Time Techno'], relatedStyles: ['Trance','Cinematic Techno'],
+    evidence: 'Mark Sherry and Systembreaker’s Heaven Is My XTC combines hard trance, tech trance and peak-time techno.',
+    evidenceUrl: 'https://www.beatport.com/release/heaven-is-my-xtc/5250045',
     guidance: 'Use the general contact page to confirm whether the label currently accepts demos.',
   },
   {
@@ -190,7 +190,7 @@ const djs: DirectoryEntry[] = [
   },
 ];
 
-export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...demoRouteExpansion.filter(e=>e.kind==='Label'), ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion, ...demoRouteExpansion.filter(e=>e.kind==='DJ')];
+export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...labelPrestigeExpansion, ...demoRouteExpansion.filter(e=>e.kind==='Label'), ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion, ...demoRouteExpansion.filter(e=>e.kind==='DJ')];
 
 export function instagramHandle(value: string) {
   try {
@@ -219,7 +219,7 @@ export function findOutreach(kind: OutreachKind, query: string, routeOnly: boole
     const direct = exact.find(v=>terms.includes(normalizeStyle(v)));
     const byName = original && [entry.name, instagramHandle(entry.url)].some(value => normalizeStyle(value).includes(original));
     const taggedRelated = includeAdjacent && related.find(v=>terms.includes(normalizeStyle(v)));
-    const expanded = includeAdjacent && [...exact,...related].find(v=>terms.some(term=>adjacent(term,normalizeStyle(v))));
+    const expanded = includeAdjacent && exact.find(v=>terms.some(term=>adjacent(term,normalizeStyle(v))));
     const match = !terms.length ? 0 : direct ? 3 : byName ? 2 : taggedRelated || expanded ? 1 : 0;
     const matchedTag = direct || taggedRelated || expanded || '';
     const matchBasis = direct ? 'direct' : byName ? 'name' : taggedRelated ? 'related' : expanded ? 'adjacent' : 'unranked';
@@ -237,3 +237,5 @@ import {outreachCatalogExpansion} from './outreachCatalogExpansion';
 
 
 import {demoRouteExpansion} from './demoRouteExpansion';
+
+import {labelPrestigeExpansion} from './labelPrestigeExpansion';

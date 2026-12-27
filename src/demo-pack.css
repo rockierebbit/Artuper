@@ -16,3 +16,9 @@
 .demo-pack .demo-pack-links{display:flex;gap:16px;flex-wrap:wrap}
 .demo-pack .workspace-inline-actions button[aria-pressed=true]{border-color:var(--studio-accent,#9cdaff);color:var(--studio-accent,#9cdaff)}
 .demo-pack textarea{width:100%;resize:vertical}
+.label-intelligence{border-top:1px solid rgba(128,128,128,.25);padding-top:.65rem;margin-top:.4rem}
+.label-intelligence p{margin:.35rem 0;font-size:.88rem;line-height:1.55}
+.label-intelligence small,.label-intelligence-controls small{display:block;line-height:1.5;opacity:.85}
+.label-intelligence-controls{display:grid;gap:.45rem;margin:.75rem 0}
+.label-intelligence-controls label{max-width:390px}
+.label-intelligence-controls select{width:100%;margin-top:.25rem}

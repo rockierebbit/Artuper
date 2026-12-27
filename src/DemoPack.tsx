@@ -5,6 +5,8 @@ import {extractGenreExcerpts} from './genreClient';
 import {loadResearch,safeWebUrl} from './labelResearch';
 import {rankDemoPack,makeDemoPackCsv,packMatchText,isSoundCloudPlaylistUrl} from './demoPackRanking';
 import type {OutreachKind} from './outreachDirectory';
+import LabelIntelligence,{LabelSort} from './LabelProfileCard';
+import {labelProfile,sortContactRows} from './labelIntelligence';
 import './demo-pack.css';
 
 type Tags=NonNullable<AudioReport['musicTags']>;
@@ -23,6 +25,7 @@ export default function DemoPack({classify,onBack,active}:Props){
   const [routeOnly,setRouteOnly]=useState(false);
   const [allOnly,setAllOnly]=useState(false);
   const [showAll,setShowAll]=useState(false);
+  const [sort,setSort]=useState<'prestige'|'fit'>('prestige');
   const [imported,setImported]=useState(loadResearch);
   const alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false};},[]);
@@ -30,7 +33,7 @@ export default function DemoPack({classify,onBack,active}:Props){
   const profile=tracks.map(({title,style,confirmed})=>({title,style,confirmed}));
   const known=tracks.filter(t=>t.style.trim()).length;
   const results=useMemo(()=>rankDemoPack(profile,kind,imported,adjacent),[tracks,kind,imported,adjacent]);
-  const filtered=results.filter(row=>(!routeOnly||(row.entry.route==='submission'||row.entry.route==='instagram'))&&(!allOnly||row.coverage===3&&tracks.length===3&&known===3));
+  const filtered=sortContactRows(results.filter(row=>(!routeOnly||(row.entry.route==='submission'||row.entry.route==='instagram'))&&(!allOnly||row.coverage===3&&tracks.length===3&&known===3)),kind==='Label'?sort:'fit');
   const shown=showAll?filtered:filtered.slice(0,12);
   const patch=(index:number,change:Partial<Track>)=>setTracks(previous=>previous.map((t,i)=>i===index?{...t,...change}:t));
   function choose(files:FileList|null){
@@ -76,7 +79,7 @@ export default function DemoPack({classify,onBack,active}:Props){
     }finally{if(alive.current)setRunning(false);}
   }
   function exportRows(){
-    const allKinds=(['Label','DJ','Playlist'] as const).flatMap(k=>rankDemoPack(profile,k,imported,adjacent));
+    const allKinds=(['Label','DJ','Playlist'] as const).flatMap(k=>sortContactRows(rankDemoPack(profile,k,imported,adjacent),k==='Label'?sort:'fit'));
     const blob=new Blob([makeDemoPackCsv(allKinds,profile)],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='artuper-demo-pack-contacts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -121,6 +124,7 @@ export default function DemoPack({classify,onBack,active}:Props){
             <label className="demo-pack-check"><input type="checkbox" checked={routeOnly} onChange={e=>setRouteOnly(e.target.checked)}/> Listed demo or profile route only</label>
             <label className="demo-pack-check"><input type="checkbox" checked={allOnly} disabled={known!==3} onChange={e=>setAllOnly(e.target.checked)}/> All three tracks match</label>
           </div>
+          {kind==='Label'&&<LabelSort sort={sort} onSort={setSort} total={filtered.length} assessed={filtered.filter(r=>{const p=labelProfile(r.entry);return p&&p.tier!=='Not assessed'}).length}/>}
           <p><strong>{filtered.length} {kind==='DJ'?'DJs':kind.toLowerCase()+'s'}</strong> · {known}/3 styles available · {tracks.filter(t=>t.confirmed).length}/3 confirmed{known===3?' · '+results.filter(r=>r.coverage===3).length+' match all three by catalogue tags':''}.</p>
           <button disabled={!known} onClick={exportRows}>Export all labels, DJs and playlists (CSV)</button>
           {kind==='Label'&&release!=='unreleased'&&<p>Some labels require unreleased material; identify released tracks before pitching.</p>}
@@ -129,6 +133,7 @@ export default function DemoPack({classify,onBack,active}:Props){
             <div className="demo-pack-result-head"><h3>{row.entry.name}</h3><span>{row.coverage}/{tracks.length} tag matches · {row.direct} direct</span></div>
             <ul>{row.tracks.map((match,i)=><li key={i}><strong>{tracks[i].title}:</strong> {packMatchText(match,tracks[i])}</li>)}</ul>
             <p>{row.entry.evidence}</p>
+            <LabelIntelligence entry={row.entry}/>
             <p><small>{row.entry.checkedAt?'Recorded source review: '+row.entry.checkedAt:'No recorded live route verification.'} {row.entry.guidance}</small></p>
             <div className="demo-pack-links">{safeWebUrl(row.entry.url)&&<a href={row.entry.url} target="_blank" rel="noopener noreferrer">{row.entry.route==='submission'?'Listed submission link':row.entry.route==='instagram'?'DJ profile':'Research link'}</a>}{safeWebUrl(row.entry.evidenceUrl)&&<a href={row.entry.evidenceUrl} target="_blank" rel="noopener noreferrer">Catalogue/source</a>}</div>
           </article>)}

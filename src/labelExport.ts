@@ -1,4 +1,5 @@
 import type {DirectoryEntry} from './outreachDirectory';
+import {labelIntelColumns,labelIntelValues} from './labelIntelligence';
 type Result={entry:DirectoryEntry;match:number;matchedTag:string;matchBasis:string};
 export function csvCell(value:unknown){
   let text=String(value??'');
@@ -7,10 +8,10 @@ export function csvCell(value:unknown){
   return '"'+text.replaceAll('"','""')+'"';
 }
 export function makeLabelCsv(rows:readonly Result[],query:string) {
-  const columns=['Label','Search profile','Match basis','Matched catalogue tag','Catalogue styles','Related styles','Route','Demo or research URL','Source URL','Evidence','Next step','Last source review'];
+  const columns=['Label','Search profile','Match basis','Matched catalogue tag','Catalogue styles','Related styles','Route','Demo or research URL','Source URL','Evidence','Next step','Last source review',...labelIntelColumns];
   const values=rows.filter(r=>r.entry.kind==='Label').map(({entry,matchedTag,matchBasis})=>[
     entry.name,query,matchBasis,matchedTag,entry.exactStyles.join('; '),(entry.relatedStyles??[]).join('; '),
-    entry.route,entry.url,entry.evidenceUrl,entry.evidence,entry.guidance,entry.checkedAt??''
+    entry.route,entry.url,entry.evidenceUrl,entry.evidence,entry.guidance,entry.checkedAt??'',...labelIntelValues(entry)
   ]);
   return '\uFEFF'+[columns,...values].map(line=>line.map(csvCell).join(',')).join('\r\n')+'\r\n';
 }

@@ -4,6 +4,8 @@ import {searchAudiusPlaylists} from './outreachLive';
 import PrivateLabelResearch from './PrivateLabelResearch';
 import {loadResearch, researchSearch} from './labelResearch';
 import {downloadLabelCsv} from './labelExport';
+import LabelIntelligence,{LabelSort} from './LabelProfileCard';
+import {labelProfile,sortContactRows} from './labelIntelligence';
 
 const kinds: Array<{id: OutreachKind; title: string}> = [
   {id: 'Label', title: 'Labels'},
@@ -110,13 +112,14 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
   const [query, setQuery] = useState<string | null>(null);
   const [routeOnly, setRouteOnly] = useState(false);
   const [topOnly, setTopOnly] = useState(false);
+  const [sort,setSort]=useState<'prestige'|'fit'>('prestige');
   const [includeAdjacent, setIncludeAdjacent] = useState(true);
   const [imported, setImported] = useState(loadResearch);
   const [expandedKey, setExpandedKey] = useState('');
   const term = query ?? style;
-  const displayKey = JSON.stringify([kind, term, routeOnly, topOnly, includeAdjacent, imported.length]);
+  const displayKey = JSON.stringify([kind, term, routeOnly, topOnly, includeAdjacent, imported.length,sort]);
   const matches = findOutreach(kind, term, routeOnly && kind !== 'DJ', includeAdjacent, imported);
-  const rankedMatches = topOnly ? matches.filter(result => result.match === 3) : matches;
+  const rankedMatches = sortContactRows(topOnly ? matches.filter(result => result.match === 3) : matches,kind==='Label'?sort:'fit');
   const hasStyleMatch = matches.some(result => result.entry.route !== 'editorial');
   const submissionCount = rankedMatches.filter(result => result.entry.route === 'submission').length;
   const directCount = rankedMatches.filter(result => result.match === 3).length;
@@ -132,7 +135,7 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
       placeholder="e.g. Hard Trance / Neo Rave or a label name"
       onChange={event => setQuery(event.target.value)} /></label>
     <div className="workspace-inline-actions">
-      {['Peak Time Techno', 'Hard Techno', 'Hard Trance', 'Neo Rave', 'Schranz', 'Tech Trance', 'Progressive Breaks', 'Melodic House'].map(tag => <button type="button" key={tag}
+      {['Acid Techno / Hard Trance / Cinematic Techno', 'Acid Techno', 'Cinematic Techno', 'Peak Time Techno', 'Hard Techno', 'Hard Trance', 'Neo Rave', 'Schranz', 'Tech Trance', 'Progressive Breaks', 'Melodic House'].map(tag => <button type="button" key={tag}
         className="workspace-button-secondary" aria-pressed={tag.toLowerCase() === term.trim().toLowerCase()} onClick={() => setQuery(tag)}>{tag}</button>)}
       {query !== null && style && <button type="button" className="workspace-button-secondary" onClick={() => setQuery(null)}>Use project style</button>}
     </div>
@@ -146,7 +149,8 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
     <label className="outreach-toggle">
       <input type="checkbox" checked={topOnly} onChange={event => setTopOnly(event.target.checked)}/> Direct style matches only
     </label>
-    <p className="outreach-method">Ranked by catalogue style tags, not audio similarity or likelihood of acceptance. Submission links are separate; check them before sending.</p>
+    <p className="outreach-method">Musical fit uses catalogue style tags, not audio similarity or likelihood of acceptance. Submission links are separate; check them before sending.</p>
+    {kind==='Label'&&<LabelSort sort={sort} onSort={setSort} total={rankedMatches.length} assessed={rankedMatches.filter(r=>{const p=labelProfile(r.entry);return p&&p.tier!=='Not assessed'}).length}/>}
     <p role="status">{rankedMatches.length} {rankedMatches.length === 1 ? 'result' : 'results'}{term.trim() ? ' for “' + term.trim() + '”' : ''}.
       {kind !== 'DJ' && ` ${submissionCount} with ${kind === 'Label' ? 'a demo route' : 'a curator submission route'}.`}</p>
     {kind==='Label' && rankedMatches.length>0 && <div className="workspace-inline-actions">
@@ -169,6 +173,7 @@ export default function OutreachDiscovery({kind, onKind, style, ready, hasContac
           <p>{entry.evidence} <a href={entry.evidenceUrl} target="_blank" rel="noreferrer">{entry.privateResearch ? 'Research link' : 'Source'}</a></p>
           {entry.checkedAt && <small>Source reviewed {entry.checkedAt}; recheck before sending.</small>}
           {entry.exactStyles.length > 0 && <p className="outreach-style-list">{entry.exactStyles.join(' · ')}</p>}
+          <LabelIntelligence entry={entry}/>
           <p><strong>{entry.route === 'submission' ? (kind === 'Label' ? 'How to send a demo' : 'How to submit') : 'Next step'}</strong> · {entry.guidance}</p>
           <div className="studio-card-actions">
             <a href={entry.url} target="_blank" rel="noreferrer">{entry.privateResearch && entry.route === 'research' ? 'Research label' : openLabel(entry)}</a>
