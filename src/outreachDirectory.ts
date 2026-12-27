@@ -15,6 +15,8 @@ export type DirectoryEntry = {
   privateResearch?: boolean;
   importedEvidence?: {referenceTitle?: string; referenceArtist?: string; referenceUrl?: string; submissionEvidenceUrl?: string; submissionNotes?: string; catalogueUrl?: string};
   djTier?: 'Specialist' | 'Established';
+  intakeStatus?: 'closed' | 'open';
+  contactHint?: {channel:'email'|'form'|'instagram';value:string;source:string};
 };
 
 const trance = ['Tech Trance', 'Hard Trance'];
@@ -191,7 +193,7 @@ const djs: DirectoryEntry[] = [
   },
 ];
 
-export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...labelPrestigeExpansion, ...researchLabelExpansion, ...demoRouteExpansion.filter(e=>e.kind==='Label'), ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion, ...demoRouteExpansion.filter(e=>e.kind==='DJ')];
+export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...labelPrestigeExpansion, ...researchLabelExpansion, ...demoRouteExpansion.filter(e=>e.kind==='Label'), ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion, ...djTechnoResearch, ...demoRouteExpansion.filter(e=>e.kind==='DJ')];
 
 export function instagramHandle(value: string) {
   try {
@@ -242,3 +244,5 @@ import {demoRouteExpansion} from './demoRouteExpansion';
 import {labelPrestigeExpansion} from './labelPrestigeExpansion';
 
 import {researchLabelExpansion} from './researchLabelExpansion';
+
+import {djTechnoResearch} from './djTechnoResearch';

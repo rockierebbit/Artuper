@@ -39,7 +39,7 @@ export function classifyEvidence(entry:DirectoryEntry,hit:WebHit,now=new Date().
  const t=hit.title+' '+hit.snippet;
  const nameMatch=normalizeStyle(t).includes(normalizeStyle(entry.name))||own||knownPortal||bandcampOwned;
  if(!nameMatch)return null;
- const closure=/not (?:currently )?(?:accepting|accept) demos|submissions (?:are )?(?:closed|paused)|demos (?:are )?(?:closed|paused)|no unsolicited demos|demo (?:intake|submissions?) (?:is|are) closed/i.test(t);
+ const closure=/not (?:currently )?(?:accepting|accept) demos|not accepting demos at the moment|submissions (?:are )?(?:temporarily )?(?:closed|paused)|demos (?:are )?(?:closed|paused)|no unsolicited demos|demo (?:intake|submissions?) (?:is|are) closed/i.test(t);
  const demo=/\b(?:send|submit|accept|upload|drop)\b.{0,45}\b(?:demo|track)s?\b|\bdemo\s+(?:submission|policy|form|inbox|email|portal)s?\b|\bdemos?@/i.test(t);
  const catalogue=/\/release\/|\/track\/|\/album\/|\/label\//.test(p)&&portfolio;
  const strong=source==='label-owned domain'||source==='label platform';

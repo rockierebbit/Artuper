@@ -5,7 +5,7 @@ import type {AcousticProfile} from './acousticMatch';
 export type PitchTrack={title:string;style:string;confirmed:boolean;bpm?:number;link?:string;acoustic?:AcousticProfile};
 export type PitchCampaign={artist:string;bio:string;playlist:string;tracks:PitchTrack[];unreleased:boolean};
 export type PitchTone='direct'|'warm'|'brief';
-export type PitchNotes={recipient:string;reference:string;referenceUrl:string;observation:string;confirmed:boolean;personalLine:string;tone:PitchTone;selection:number[];routeChecked:boolean;exclusiveClear:boolean;contactType?:'email'|'form'|'instagram';contactValue?:string;contactSource?:string;routeCheckedAt?:string};
+export type PitchNotes={recipient:string;reference:string;referenceUrl:string;observation:string;confirmed:boolean;personalLine:string;tone:PitchTone;selection:number[];routeChecked:boolean;exclusiveClear:boolean;contactType?:'email'|'form'|'instagram';contactValue?:string;contactSource?:string;routeCheckedAt?:string;followupAllowed?:boolean};
 export const campaignKey='artuper.label-desk.campaign.v1';
 export const notesKey='artuper.label-desk.notes.v1';
 export const blankCampaign=():PitchCampaign=>({artist:'',bio:'',playlist:'',tracks:[{title:'',style:'',confirmed:false}],unreleased:true});
@@ -17,7 +17,7 @@ export function labelRules(entry:DirectoryEntry){
   const individual=entry.url.includes('labelradar.com/')||/upload .*individually|single (?:track|mp3|file)|one (?:finished unreleased |finished |unreleased )?track|individual track upload/.test(g)||n==='codexrecordings';
   const upload=entry.url.includes('labelradar.com/')||/upload|no streaming links/i.test(g)&&individual||n==='codexrecordings'||n==='hackedrecords';
   const min=/at least two|minimum two/.test(g)?2:1;
-  const max=individual?1:/maximum (?:four|4)|up to (?:four|4)/.test(g)?4:/maximum (?:three|3)|up to (?:three|3)/.test(g)?3:10;
+  const max=individual?1:n==='suracido'?2:/maximum (?:four|4)|up to (?:four|4)/.test(g)?4:/maximum (?:three|3)|up to (?:three|3)/.test(g)?3:10;
   return {exclusive,individual,upload,min,max,minBpm:n==='rewastedrecords'?150:0,research:entry.route!=='submission'};
 }
 export function selectedTracks(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry){
@@ -27,6 +27,7 @@ export function selectedTracks(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry
 const trim=(v:string)=>v.trim().replace(/\s+/g,' ');
 export function pitchWarnings(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry){
   const rules=labelRules(entry),tracks=selectedTracks(c,n,entry),warnings:string[]=[];
+  if(entry.intakeStatus==='closed')warnings.push('Published intake is closed (checked '+(entry.checkedAt??'recently')+'). Do not send until the directory is updated with a reopening.');
   if(!c.artist.trim())warnings.push('Enter your artist name.');
   if(!c.unreleased)warnings.push('Confirm every selected track is unreleased before submitting to a demo inbox.');
   if(!tracks.length)warnings.push('Enter and select at least one track.');
@@ -34,6 +35,7 @@ export function pitchWarnings(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry)
   if(rules.research&&!n.routeChecked)warnings.push('A current demo route has not been verified. Research first; do not send to a generic address.');
   if(!rules.research&&!n.routeChecked)warnings.push('Check the current official submission instructions before sending.');
   if(n.routeChecked&&!validContact(n))warnings.push('Record the explicit destination and official source before marking ready or sent.');
+  if(/oneirosrecords/.test(normalizeStyle(entry.name))){if(!c.bio.trim())warnings.push('Oneiros requests a short artist biography.');if(tracks.some(t=>!safeWebUrl(t.link??'')))warnings.push('Oneiros requests separate private SoundCloud links to at least two tracks.');}
   if(rules.individual&&!rules.upload&&tracks.some(t=>!safeWebUrl(t.link??'')))warnings.push('This label needs a single-track listening link.');
   if(rules.exclusive&&!n.exclusiveClear)warnings.push('Exclusive intake: do not submit while these tracks are under consideration elsewhere.');
   if(tracks.length<rules.min||tracks.length>rules.max)warnings.push('This route calls for '+(rules.individual?'one individual track':rules.min+'–'+rules.max+' tracks')+'.');
@@ -52,18 +54,18 @@ export function createPitch(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry){
   const style=styles.length>1?styles.slice(0,-1).join(', ')+' and '+styles.at(-1):styles[0]??'';
   const greeting=n.recipient.trim()?'Hi '+trim(n.recipient)+',':'Hi '+entry.name+' team,';
   const item=tracks.length===1?'a '+(c.unreleased?'new, unreleased':'new')+' track, '+trim(tracks[0].title):tracks.length+' '+(c.unreleased?'unreleased ':'')+'tracks';
-  const intro=n.tone==='warm'?'I’m '+artist+'. I’ve been working on '+item+'.':'I’m '+artist+', and I’d like to share '+item+'.';
+  const intro=n.tone==='warm'?'I’m '+artist+'. I’ve been working on '+item+'.':'I’m '+artist+' — I have '+item+' I’d love to share with you.';
   const reference=n.confirmed&&safeWebUrl(n.referenceUrl)&&n.reference.trim()&&n.observation.trim()?trim(n.observation):'';
   // Use only artist-authored observations, never turn a catalogue tag into a claim of having listened.
   const compatible=entry.exactStyles.find(s=>styles.some(t=>normalizeStyle(t)===normalizeStyle(s)));
-  const reason=trim(n.personalLine)||reference||(compatible?'I thought of '+entry.name+' because of the label’s '+compatible.toLowerCase()+' direction.':'');
+  const reason=trim(n.personalLine)||reference||(compatible?'Given the '+compatible.toLowerCase()+' side of your catalogue, I wondered if this might be a fit.':'');
   const description=style?((tracks.length===1?'It blends ':'The tracks blend ')+style.toLowerCase()+'.'):'';
   const body=[greeting,'',intro, ...(n.tone!=='brief'&&c.bio.trim()?[trim(c.bio)]:[]), ...(description?[description]:[]), ...(reason?[reason]:[]),''];
   const all=tracks.length===c.tracks.filter(t=>t.title.trim()).length;
   if(rules.individual){
     const link=/no streaming links/i.test(entry.guidance)?'':safeWebUrl(tracks[0].link??'');
     if(link)body.push(link,'');
-  }else if(all&&safeWebUrl(c.playlist)){body.push(safeWebUrl(c.playlist),'');}
+  }else if(all&&safeWebUrl(c.playlist)&&normalizeStyle(entry.name)!=='oneirosrecords'){body.push(safeWebUrl(c.playlist),'');}
   else {const links=tracks.filter(t=>safeWebUrl(t.link??'')).map(t=>trim(t.title)+': '+safeWebUrl(t.link??''));if(links.length)body.push(...links,'');}
   body.push(n.tone==='brief'?'Thanks for taking a listen.':tracks.length===1?'If it feels at home on the label, I’d love to hear what you think.':'If one of them feels right for the label, I’d love to hear what you think.', '', 'Thanks,',artist);
   return {subject,body:body.join('\n')};
