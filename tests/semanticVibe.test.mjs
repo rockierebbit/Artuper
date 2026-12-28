@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const temp=await mkdtemp(join(tmpdir(),'artuper-clap-')),file=join(temp,'test.mjs');
 await build({stdin:{contents:"export * from './src/semanticAudio'; export * from './src/acousticMatch'; export * from './src/catalogueVibe'; export * from './src/libraryImport'; export * from './src/vibeBenchmark'; export * from './src/radarAssistant'; export * from './src/demoProfileBackup';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',outfile:file});
-const {packVector,unpackVector,cosineScore,semanticComparison,validSemantic,CLAP_MODEL,prepareSemanticWindows,acousticComparison,compareLabelAudio,recommendLabelHook,resolveDraft,mergeReference,makeReferenceBackup,importReferenceBackup,benchmarkVibe,rankRadar,catalogueSeed,exportDemoProfiles,parseDemoProfiles,mergeDemoProfiles}=await import(pathToFileURL(file));
+const {packVector,unpackVector,cosineScore,semanticComparison,validSemantic,CLAP_MODEL,prepareSemanticWindows,acousticComparison,compareLabelAudio,recommendLabelHook,resolveDraft,mergeReference,makeReferenceBackup,importReferenceBackup,benchmarkVibe,creditPlanCalibration,rankRadar,catalogueSeed,exportDemoProfiles,parseDemoProfiles,mergeDemoProfiles}=await import(pathToFileURL(file));
 await rm(temp,{recursive:true,force:true});
 const vec=(i,noise=0)=>packVector(Float32Array.from({length:512},(_,j)=>j===i?1:j===(i+1)%512?noise:0));
 const semantic=(i,hooks=[])=>({model:CLAP_MODEL,windows:[{start:0,purpose:'track',vector:vec(i)},...hooks.map(([start,v])=>({start,purpose:'hook',vector:vec(v)}))]});
@@ -38,4 +38,12 @@ test('shared collaborators cannot inflate evidence confidence or held-out accura
  assert.equal(compareLabelAudio(profile(1),'Close',[...refs,extra]).semanticConfidence,'multi-reference');
  const set=['One','Two','Three'].flatMap((label,j)=>Array.from({length:4},(_,i)=>({...ref(label,i,j),artist:'Common Artist, '+label+' '+i})));
  assert.equal(benchmarkVibe(set).trials,0);
+});
+
+test('bulk credit planning calibration needs sufficient independent holdouts and better than chance retrieval',()=>{
+ const small=benchmarkVibe(['A','B','C','D'].flatMap((label,j)=>Array.from({length:4},(_,i)=>ref(label,i,j))));
+ assert(!creditPlanCalibration(small).ready);
+ const strong={...small,trials:40,testedLabels:6,meanCandidateLabels:6,randomTop1:1/6,randomTop3:.5,techTop1:12,techTop3:24,aiTop1:27,aiTop3:34};
+ assert(creditPlanCalibration(strong).ready);
+ assert(!creditPlanCalibration({...strong,aiTop1:8,aiTop3:20}).ready);
 });
