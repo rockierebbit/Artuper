@@ -1,3 +1,5 @@
+import {evaluateVibe,catalogueSeed,type ReleaseReference} from './catalogueVibe';
+import type {AcousticReference} from './acousticMatch';
 import type {PitchTrack} from './labelPitch';
 import type {RadarLabel} from './radarCatalog';
 import type {WebHit} from './liveLabelResearch';
@@ -43,8 +45,8 @@ export type RadarStatus='queued'|'submitted'|'shortlisted'|'passed'|'chat'|'sign
 export const radarStatuses:Record<RadarStatus,string>={queued:'Planned',submitted:'Submitted / awaiting listen',shortlisted:'Shortlisted / full track',passed:'Passed',chat:'Conversation', 'signing-request':'Signing request – unconfirmed',signed:'Signed – confirmed',refunded:'Credits returned – confirmed',withdrawn:'Withdrawn'};
 export type RadarSubmission={key:string;artist:string;track:string;label:string;labelId:string;url:string;genre:string;clipStart:number;status:RadarStatus;createdAt:string;submittedAt?:string;updatedAt:string;credits:number;notes:string;events?:{at:string;status:RadarStatus;note:string}[]};
 export const radarKey=(artist:string,track:string,id:string)=>[n(artist),n(track),id.toLowerCase()].join(':');
-export type RankRadar={label:RadarLabel;track:PitchTrack;genre:string;fit:number;reach:number|null;prestige:LabelProfile|undefined;prestigeScore:number|null;priority:number;reason:string;status?:RadarStatus;key:string};
-export function rankRadar(artist:string,tracks:PitchTrack[],labels:RadarLabel[],ledger:RadarSubmission[],overrides:Record<string,string[]>={}):RankRadar[]{
+export type RankRadar={label:RadarLabel;track:PitchTrack;genre:string;fit:number;reach:number|null;prestige:LabelProfile|undefined;prestigeScore:number|null;priority:number;vibe:ReturnType<typeof evaluateVibe>;reason:string;status?:RadarStatus;key:string};
+export function rankRadar(artist:string,tracks:PitchTrack[],labels:RadarLabel[],ledger:RadarSubmission[],overrides:Record<string,string[]>={},refs:readonly AcousticReference[]=[],catalogue:readonly ReleaseReference[]=catalogueSeed):RankRadar[]{
  const map=new Map(ledger.map(s=>[s.key,s]));
  return tracks.filter(t=>t.title.trim()&&t.style.trim()).flatMap(track=>{
   const recs=recommendRadarGenres(track.style,track.bpm),manual=overrides[n(track.title)]??[],preferred=manual.length?recs.filter(r=>manual.includes(r.name)).concat(manual.filter(g=>!recs.some(r=>r.name===g)).map(name=>({name,weight:100,reason:'Artist-selected category.'}))):recs;
@@ -55,11 +57,11 @@ export function rankRadar(artist:string,tracks:PitchTrack[],labels:RadarLabel[],
    const reach=label.streams===undefined?null:Math.round(Math.min(100,Math.log10(label.streams+1)/8*100));
    // Reach is a transparent proxy, not prestige or a prediction. No coverage = no ranking.
    const prestige=labelProfileByName(label.name),tierScore={Flagship:100,Established:88,Specialist:64,Developing:40,'Not assessed':null} as const;const prestigeScore=prestige?tierScore[prestige.tier]:null;
-   const priority=Math.round(.8*fit+.2*(prestigeScore??reach??0));return [{label,track,genre:best.name,fit,reach,prestige,prestigeScore,priority,reason:best.reason,status:map.get(key)?.status,key}];
+   const vibe=evaluateVibe(label.name,track,fit,preferred,prestigeScore??reach,refs,catalogue);const priority=vibe.priority;return [{label,track,genre:best.name,fit,reach,prestige,prestigeScore,priority,vibe,reason:best.reason,status:map.get(key)?.status,key}];
   });
- }).sort((a,b)=>b.priority-a.priority||b.fit-a.fit||a.label.name.localeCompare(b.label.name));
+ }).sort((a,b)=>Number(b.vibe.ready)-Number(a.vibe.ready)||b.priority-a.priority||b.fit-a.fit||a.label.name.localeCompare(b.label.name));
 }
-export function allocateCredits(rows:RankRadar[],remaining:number,ledger:RadarSubmission[]){const seen=new Set(ledger.filter(s=>s.status!=='withdrawn'||s.submittedAt).map(s=>s.labelId.toLowerCase()));const plan:RankRadar[]=[];let slots=Math.floor(Math.max(0,remaining)/RADAR_COST);for(const r of rows){if(!slots)break;if(r.status&&(r.status!=='withdrawn'||ledger.some(s=>s.key===r.key&&s.submittedAt))||!r.track.confirmed||r.fit<75||r.label.source==='research'||seen.has(r.label.id.toLowerCase()))continue;seen.add(r.label.id.toLowerCase());plan.push(r);slots--;}return plan;}
+export function allocateCredits(rows:RankRadar[],remaining:number,ledger:RadarSubmission[],requireSound=false){const seen=new Set(ledger.filter(s=>s.status!=='withdrawn'||s.submittedAt).map(s=>s.labelId.toLowerCase()));const plan:RankRadar[]=[];let slots=Math.floor(Math.max(0,remaining)/RADAR_COST);for(const r of rows){if(!slots)break;if(requireSound&&!r.vibe.ready)continue;if(r.status&&(r.status!=='withdrawn'||ledger.some(s=>s.key===r.key&&s.submittedAt))||!r.track.confirmed||r.fit<75||r.label.source==='research'||seen.has(r.label.id.toLowerCase()))continue;seen.add(r.label.id.toLowerCase());plan.push(r);slots--;}return plan;}
 export function creditSummary(ledger:RadarSubmission[],budget:number){let planned=0,spent=0,returned=0;for(const s of ledger){if(s.status==='queued')planned+=s.credits;else if(s.submittedAt){spent+=s.credits;if(s.status==='refunded')returned+=s.credits;}}return {planned,spent,returned,remaining:Math.max(0,budget-planned-spent+returned)};}
 export function refundDue(s:RadarSubmission,now=Date.now()){return s.status==='submitted'&&!!s.submittedAt&&now-Date.parse(s.submittedAt)>=60*86400000;}
 export function notificationStatus(text:string):RadarStatus|null{

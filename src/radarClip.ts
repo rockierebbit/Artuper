@@ -1,4 +1,6 @@
-export type RadarClip={start:number;end:number;score:number};
+import {analyzeAudio} from './audio';
+import {makeAcousticProfile} from './acousticMatch';
+export type RadarClip={start:number;end:number;score:number;openingScore?:number;sustainScore?:number};
 export type EnergyFrame={rms:number;motion:number};
 // 20 second exact windows. Normalise against the track, not other masters.
 export function chooseRadarClips(frames:EnergyFrame[],duration:number):RadarClip[]{
@@ -9,14 +11,18 @@ export function chooseRadarClips(frames:EnergyFrame[],duration:number):RadarClip
  const scores:RadarClip[]=[];
  for(let start=0;start+20<=Math.min(length,frames.length);start++){
   const w=frames.slice(start,start+20),energy=w.map(f=>Math.min(1.2,f.rms/scale)),average=energy.reduce((a,b)=>a+b,0)/20;
-  const audible=energy.filter(x=>x>.18).length/20,front=energy.slice(0,4).reduce((a,b)=>a+b,0)/4,back=energy.slice(-4).reduce((a,b)=>a+b,0)/4;
-  if(audible<.8||average<.25)continue;
-  const drive=w.reduce((s,f)=>s+Math.min(1,f.motion/motionScale),0)/20;
+  const normMotion=w.map(f=>Math.min(1,Math.max(0,f.motion/motionScale)));
+  const audible=energy.filter(x=>x>.18).length/20,front=energy.slice(0,3),back=energy.slice(-4).reduce((a,b)=>a+b,0)/4;
+  // A&R starts at t=0: do not optimise for a drop that arrives after the listener has left.
+  if(audible<.85||average<.25||front[0]<.25||Math.min(...front)<.20)continue;
+  const frontLevel=front.reduce((a,b)=>a+b,0)/3,frontMotion=normMotion.slice(0,3).reduce((a,b)=>a+b,0)/3;
+  const opening=Math.min(1,.40*Math.min(1,front[0])+.30*Math.min(1,frontLevel)+.20*frontMotion+.10*Math.min(1,Math.min(...front)));
+  const drive=normMotion.reduce((a,b)=>a+b,0)/20;
+  const sustain=Math.min(1,.45*Math.min(1,average)+.25*audible+.20*drive+.10*Math.min(1,back));
   const variation=Math.min(.35,Math.max(...energy)-Math.min(...energy))/.35;
-  const impact=Math.max(0,Math.max(...energy.slice(4,17))-front);
-  // Avoid silent intros, fading tails and a single loud transient.
-  const score=Math.round(100*Math.min(1,(.47*Math.min(1,average)+.22*audible+.14*drive+.07*variation+.10*Math.min(1,impact+.5*Math.min(front,back)))*(.85+.15*Math.min(1,back))));
-  scores.push({start,end:start+20,score});
+  const score=Math.round(100*(.55*opening+.40*sustain+.05*variation));
+  scores.push({start,end:start+20,score,openingScore:Math.round(opening*100),sustainScore:Math.round(sustain*100)});
+
  }
  const result:RadarClip[]=[];for(const c of scores.sort((a,b)=>b.score-a.score||a.start-b.start)){if(result.every(p=>c.end<=p.start||c.start>=p.end)){result.push(c);if(result.length===3)break;}}
  return result;
@@ -35,4 +41,7 @@ export function measureRadarClips(buffer:AudioBuffer):RadarClip[]{
  }
  return chooseRadarClips(frames,duration);
 }
-export async function inspectRadarFile(file:File){if(!file.size||file.size>200*1024*1024)throw new Error('Choose an audio file under 200 MB.');const ctx=new AudioContext();try{const buffer=await ctx.decodeAudioData(await file.arrayBuffer());return {clips:measureRadarClips(buffer),duration:buffer.duration};}finally{await ctx.close();}}
+export async function inspectRadarFile(file:File){
+ let clips:RadarClip[]=[];const report=await analyzeAudio(file,buffer=>{clips=measureRadarClips(buffer)});
+ return {clips,duration:report.duration,acoustic:makeAcousticProfile(report)};
+}

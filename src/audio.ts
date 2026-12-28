@@ -1,8 +1,9 @@
+import {measureAudioTexture,type AudioTexture} from './audioTexture';
 import {profileAudio,type MusicProfile} from './music';
 import type {MusicTags} from './genreInference';
 import {analyzeIntegratedLoudness} from './trackLoudness';
 import {estimateTempo,type TempoCandidate} from './tempo';
-export type AudioReport={duration:number; bpm:number|null; confidence:number; tempoCandidates?:TempoCandidate[]; tempoAmbiguous?:boolean; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile; lufs?:number|null; detectedStyle?:string; musicTags?:MusicTags};
+export type AudioReport={duration:number; bpm:number|null; confidence:number; tempoCandidates?:TempoCandidate[]; tempoAmbiguous?:boolean; rmsDb:number; peakDb:number; dynamicRange:number; bands:number[]; waveform:number[]; sampleRate:number; channels:number; profile:MusicProfile; lufs?:number|null; detectedStyle?:string; musicTags?:MusicTags; texture?:AudioTexture};
 const db=(v:number)=>20*Math.log10(Math.max(v,1e-8));
 
 export async function analyzeAudio(file:File,onDecoded?:(buffer:AudioBuffer)=>void):Promise<AudioReport>{
@@ -28,6 +29,6 @@ export async function analyzeAudio(file:File,onDecoded?:(buffer:AudioBuffer)=>vo
  levels.sort((a,b)=>a-b);
  const tempo = estimateTempo(channels[0], sr);
  const total=lo+mi+hi||1;
- return {duration:b.duration,...tempo,rmsDb:db(Math.sqrt(sum/n)),peakDb:db(peak),lufs:analyzeIntegratedLoudness(b),dynamicRange:levels.length>1?levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]:0,bands:[lo,mi,hi].map(v=>100*v/total),waveform,sampleRate:sr,channels:b.numberOfChannels,profile:profileAudio(b,envelope,[lo,mi,hi].map(v=>100*v/total))};
+ return {duration:b.duration,...tempo,rmsDb:db(Math.sqrt(sum/n)),peakDb:db(peak),lufs:analyzeIntegratedLoudness(b),dynamicRange:levels.length>1?levels[Math.floor((levels.length-1)*.9)]-levels[Math.floor((levels.length-1)*.1)]:0,bands:[lo,mi,hi].map(v=>100*v/total),waveform,sampleRate:sr,channels:b.numberOfChannels,texture:measureAudioTexture(b,envelope),profile:profileAudio(b,envelope,[lo,mi,hi].map(v=>100*v/total))};
  }finally{await ctx.close();}
 }
