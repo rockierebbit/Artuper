@@ -6,6 +6,37 @@ const row=(label:string,url:string,items:string[]):ReleaseReference[]=>items.map
 const beatport='https://www.beatport.com/';
 /** Public metadata sample checked 2026-12-28. No reference audio attached. */
 export const catalogueSeed:ReleaseReference[]=[
+ // Targeted follow-up: factual release metadata from indexed Beatport catalogue/track pages, 2026-12-28.
+ ...row('EXTATIC Records',beatport+'label/extatic-records/114243/tracks?page=1&per_page=50&preorders=false',[
+ 'RALLYY~Rock The Place~2026-12-18~Neo Rave|Peak Time|Driving~155','Nano, The Rocketman~Oh Lord~2026-12-11~Peak Time|Driving~150','Showtek, The Rocketman~Here We Go~2026-12-11~Peak Time|Driving~150']),
+ ...row('EXTATIC Records',beatport+'es/label/extatic-records/114243/tracks?page=1&per_page=50',[
+ 'Sacha Harland~Ready To Go~2026-10-30~Peak Time|Driving~153','Bassjackers, Nifra~I Feel U Feel~2026-10-16~Neo Rave~150']),
+ ...row('TAKEOFF',beatport+'label/takeoff/127655/tracks?page=1&per_page=25&preorders=false',[
+ 'Neils Reno~Climax~2026-10-23~Peak Time|Driving~138','MT93 (IT), NACCHO~La Magia~2026-10-23~Tech Trance|Trance (Main Floor)~140','Nelayan~Stella~2026-10-02~Peak Time|Driving|Psy-Techno~145','DAMEN~Games~2026-09-18~Peak Time|Driving~130']),
+ ...row('TAKEOFF',beatport+'label/takeoff/127655/tracks',[
+ "Bassjackers, Space 92~I'm On Acid~2026-08-14~Neo Rave~150",'Popof~Acid Drop~2026-07-31~Peak Time|Driving~140','Alignment, Space 92~Proton~2026-07-17~Mainstage~150','Milio Ruando, Bouras~Prophecy~2026-06-12~Peak Time|Driving~143']),
+ ...row('Mutant Disco Records',beatport+'label/mutant-disco-records/127407/tracks?page=1&per_page=50&preorders=true',[
+ 'Outsiders, Antinomy~Ancient Star~2026-12-18~Psy-Trance~148','Adirøs~Present Moment~2026-12-07~Psy-Trance~145']),
+ ...row('Mutant Disco Records',beatport+'label/mutant-disco-records/127407/tracks',[
+ 'Vertical Mode~Reconnected~2026-10-30~Psy-Trance~140','Ace Ventura, Ritmo, Volcano~Incoming Signal~2026-10-02~Psy-Trance~143','Aion (IL)~Solitary Creatures~2026-09-18~Psy-Trance~144','Antinomy~Around Us~2026-09-04~Psy-Trance~142']),
+ ...row('Arcane Music',beatport+'fr/label/arcane-music/86806/tracks',[
+ 'Victor Ruiz, Kos:mo, Jabul~Open Up~2026-12-11~Peak Time|Driving~132','Rafael Cerato, Adam Sellouk~Level Up~2026-11-27~Mainstage~128','Drunken Kong~Dark Days~2026-11-13~Peak Time|Driving~134']),
+ ...row('Arcane Music',beatport+'track/ahogar/28400566',['Karla Blum~Ahogar~2026-05-01~Peak Time|Driving~138']),
+ ...row('Arcane Music',beatport+'track/freakout/24183277',['Victor Ruiz, Moreira (BR)~Freakout!~2026-03-06~Peak Time|Driving|Psy-Techno~134']),
+ ...row('Arcane Music',beatport+'pt/release/transcend/6915516',['Tao Andra~Transcend~2026-06-12~Peak Time|Driving~138']),
+ ...row('Arcane Music',beatport+'de/chart/my-bassline-chart-february-2026/880599',['Jay Lumen~My Bassline~2026-02-20~Peak Time|Driving~136']),
+ ...row('High Voltage Recordings',beatport+'label/high-voltage-recordings/93519/tracks',[
+ 'Adam Reece, Allen Watts~Melodies Reign (Allen Watts Remix)~2026-12-19~Trance (Main Floor)~140','Iain M~Imagine~2026-12-11~Trance (Main Floor)~142','Dean Hynd~Welcome To the Rave~2026-12-04~Tech Trance|Trance (Main Floor)~142','Inoblivion~Dystopia~2025-04-04~Tech Trance|Trance (Main Floor)~145','BELINDA (CA)~Primal Reversion~2025-03-21~Tech Trance|Trance (Main Floor)~140','Akku, Divisional Phrase~N09~2025-03-14~Hard Trance|Trance (Main Floor)~140']),
+ ...row('Techno Germany Records',beatport+'track/underground/22819233',['O.B.I.~Underground~2025-11-28~Hard Techno~155']),
+ ...row('Techno Germany Records',beatport+'artist/njasti/1061655/tracks',['David Strasser, Njasti~Gift~2026-11-27~Hard Techno~154']),
+ ...row('Techno Germany Records',beatport+'artist/vendex/633603/tracks',['O.B.I., Vendex~Unleash Chaos~2026-12-11~Hard Techno~156']),
+ ...row('Techno Germany Records',beatport+'label/techno-germany-records/90175/tracks?page=1&per_page=50',[
+ 'Neon Graveyard, scullly, 7.Stock~SONNE SCHEINT NICHT MEHR~2026-09-04~Hard Techno~156','Noise Not War, LIO (DE), NELL (DE)~ROT WIRD SCHWARZ~2026-08-28~Hard Techno~154']),
+ ...row('KNTXT',beatport+'track/haunted-house-feat-waio/21337210',['Waio, Acid Asian~Haunted House (feat. WAIO)~2025-09-18~Psy-Trance~155']),
+ ...row('KNTXT',beatport+'pt/track/mystical-energy/20300114',['Alignment~Mystical Energy~2025-04-24~Hard Dance / Hardcore~150']),
+ ...row('KNTXT',beatport+'label/kntxt/80918/tracks',['SAMOH~Excluded~2026-05-21~Raw Trance|Trance (Raw / Deep / Hypnotic)~144','Charlotte de Witte~Another Place~2026-09-24~Peak Time|Driving~140']),
+ ...row('Drumcode',beatport+'label/drumcode/2027/tracks?page=3',[
+ '19:26, Bittermind~Dancing~2026-07-31~Peak Time|Driving~130','Rafael Cerato, Charles D (USA)~Right Now~2026-07-31~Peak Time|Driving~128','Mark Reeve~Work~2026-07-31~Peak Time|Driving~132','KENZ (US)~Blade~2026-07-31~Mainstage~132','Layton Giordani, KASIA (ofc)~The Realm~2026-07-17~Peak Time|Driving~130','Oliver Huntemann, Kaufmann (DE)~K.O.~2026-07-03~Peak Time|Driving~130']),
  ...row('HTE Recordings',beatport+'label/hte-recordings/64429/tracks?page=1&per_page=50&preorders=true',[
  'Ed Lynam~Exothermic~2026-09-04~Hard Trance~142','Claas Inc.~Spectre~2026-08-28~Tech Trance~150','Luca Antolini, Andrea Montorsi~Crave The Dark~2026-08-21~Hard Trance~145','The Digital Devil~Just A Dream~2026-08-14~Hard Trance~142','Sasha Vatoff~The Cre8tor~2026-08-07~Hard Trance~150']),
  ...row('HTE Recordings',beatport+'label/hte-recordings/64429/tracks?page=2&per_page=50',[
