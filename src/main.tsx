@@ -16,7 +16,8 @@ import React,{useState} from 'react';
 const LabelDesk=React.lazy(()=>import('./LabelDesk'));
 const DJDesk=React.lazy(()=>import('./DJDesk'));
 const ReplyCenter=React.lazy(()=>import('./ReplyCenter'));
-const deskRoute=(hash:string)=>/^#(?:label-desk|dj-desk|reply-center)(?:$|\?)/.test(hash)?hash:'';
+const RadarDesk=React.lazy(()=>import('./RadarDesk'));
+const deskRoute=(hash:string)=>/^#(?:label-desk|dj-desk|reply-center|labelradar)(?:$|\?)/.test(hash)?hash:'';
 import {createRoot} from 'react-dom/client';
 import './style.css';
 import './workflow.css';
@@ -745,7 +746,7 @@ function App() {
 
   return <><div hidden={demoMode||!!deskHash}><ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
     busy={busy} title={title} completed={{project: project !== null, track: selectedClip !== null, direction: Boolean(direction), campaign: draft && canDraft}}
-    onStep={go} demoAction={<><a className="workspace-button-primary" href="#label-desk">Label Desk</a><a className="workspace-button-secondary" href="#dj-desk">DJ Desk</a><a className="workspace-button-secondary" href="#reply-center">Reply Center</a><button type="button" className="workspace-button-secondary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Demo Pack (3 tracks)</button></>} saveAction={track && step !== 'project' && <>
+    onStep={go} demoAction={<><a className="workspace-button-primary" href="#label-desk">Label Desk</a><a className="workspace-button-secondary" href="#dj-desk">DJ Desk</a><a className="workspace-button-secondary" href="#reply-center">Reply Center</a><a className="workspace-button-secondary" href="#labelradar">LabelRadar Desk</a><button type="button" className="workspace-button-secondary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Demo Pack (3 tracks)</button></>} saveAction={track && step !== 'project' && <>
       <button type="button" className="workspace-button-secondary" disabled={!dirty || busy} onClick={() => void save()}>{dirty ? 'Save release' : 'Release saved'}</button>
       {status && <small role="status">{status}</small>}
     </>}>
@@ -796,7 +797,7 @@ function App() {
     </div>
 
     <div className="workflow-page" hidden={step !== 'outreach'}>
-      <section className="studio-item-card"><h2>Music outreach</h2><div className="workspace-inline-actions"><a className="workspace-button-primary" href="#label-desk">Label Desk</a><a className="workspace-button-secondary" href="#dj-desk">DJ Desk</a><a className="workspace-button-secondary" href="#reply-center">Reply Center</a></div></section>
+      <section className="studio-item-card"><h2>Music outreach</h2><div className="workspace-inline-actions"><a className="workspace-button-primary" href="#label-desk">Label Desk</a><a className="workspace-button-secondary" href="#dj-desk">DJ Desk</a><a className="workspace-button-secondary" href="#reply-center">Reply Center</a><a className="workspace-button-secondary" href="#labelradar">LabelRadar Desk</a></div></section>
       {track && <>
         {trackSummary}
         {!researchStyle&&<p>Genre analysis has not produced a usable style. <button type="button" onClick={()=>go('track')}>Open genre analysis / retry</button> or <button type="button" onClick={showEditor}>enter your known styles</button>.</p>}
@@ -851,6 +852,6 @@ function App() {
         {path.includes('video') && <button type="button" onClick={() => go('video')}>Open Video Studio</button>}
       </div>
     </div>
-  </ReleaseJourney></div><div hidden={!demoMode}><DemoPack active={demoMode} classify={classifyMusic} onBack={()=>{go('project');window.scrollTo(0,0)}}/></div>{deskHash&&<React.Suspense fallback={<main className="workspace"><p role="status">Loading Label Desk…</p></main>}>{deskHash.startsWith('#dj-desk')?<DJDesk/>:deskHash.startsWith('#reply-center')?<ReplyCenter/>:<LabelDesk initialLabel={new URLSearchParams(deskHash.split('?')[1]??'').get('label')??''} onBack={()=>{go('outreach');window.scrollTo(0,0)}}/>}</React.Suspense>}</>;
+  </ReleaseJourney></div><div hidden={!demoMode}><DemoPack active={demoMode} classify={classifyMusic} onBack={()=>{go('project');window.scrollTo(0,0)}}/></div>{deskHash&&<React.Suspense fallback={<main className="workspace"><p role="status">Loading Label Desk…</p></main>}>{deskHash.startsWith('#labelradar')?<RadarDesk/>:deskHash.startsWith('#dj-desk')?<DJDesk/>:deskHash.startsWith('#reply-center')?<ReplyCenter/>:<LabelDesk initialLabel={new URLSearchParams(deskHash.split('?')[1]??'').get('label')??''} onBack={()=>{go('outreach');window.scrollTo(0,0)}}/>}</React.Suspense>}</>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

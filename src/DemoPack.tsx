@@ -10,9 +10,10 @@ import {labelProfile,sortContactRows} from './labelIntelligence';
 import './demo-pack.css';
 import {campaignKey,type PitchCampaign} from './labelPitch';
 import {makeAcousticProfile} from './acousticMatch';
+import {measureRadarClips,type RadarClip} from './radarClip';
 
 type Tags=NonNullable<AudioReport['musicTags']>;
-type Track={file:File;title:string;style:string;confirmed:boolean;report?:AudioReport;tags?:Tags;status:string;error?:string};
+type Track={file:File;title:string;style:string;confirmed:boolean;report?:AudioReport;radarClips?:RadarClip[];tags?:Tags;status:string;error?:string};
 type Props={classify:(file:File,progress:(message:string)=>void,isActive:()=>boolean,partial:(tags:Tags)=>void,prepared?:Float32Array[])=>Promise<Tags>;onBack:()=>void;active:boolean};
 const displayDuration=(seconds:number)=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 export default function DemoPack({classify,onBack,active}:Props){
@@ -58,7 +59,7 @@ export default function DemoPack({classify,onBack,active}:Props){
         let report=t.report;
         let prepared:Float32Array[]|undefined;
         try{
-          if(!report)report=await analyzeAudio(t.file,audio=>{prepared=extractGenreExcerpts(audio)});
+          if(!report)report=await analyzeAudio(t.file,audio=>{prepared=extractGenreExcerpts(audio);patch(index,{radarClips:measureRadarClips(audio)})});
           if(!alive.current)return;
           patch(index,{report,status:'Measuring style…'});
           const updateTags=(tags:Tags)=>{
@@ -80,10 +81,10 @@ export default function DemoPack({classify,onBack,active}:Props){
       if(alive.current)setNotice(incomplete?'Some analysis is incomplete. You can enter or confirm a style and retry individual tracks.':'Analysis finished. Confirm the genre estimates before researching submissions.');
     }finally{if(alive.current)setRunning(false);}
   }
-  function transfer(name?:string){
-    const c:PitchCampaign={artist,bio:'',playlist,unreleased:release==='unreleased',tracks:tracks.map(t=>({title:t.title,style:t.style,confirmed:t.confirmed,bpm:t.report?.bpm??undefined,acoustic:t.report?makeAcousticProfile(t.report):undefined}))};
-    if(!c.tracks.length){location.hash='#label-desk'+(name?'?label='+encodeURIComponent(name):'');return;}
-    try{if(localStorage.getItem(campaignKey)&&!window.confirm('Replace current Label Desk demo details with this pack? Existing label statuses and notes stay; review saved drafts before sending.'))return;localStorage.setItem(campaignKey,JSON.stringify(c));location.hash='#label-desk'+(name?'?label='+encodeURIComponent(name):'');}catch{setNotice('Unable to transfer this pack: browser storage unavailable.');}
+  function transfer(name?:string,radar=false){
+    const c:PitchCampaign={artist,bio:'',playlist,unreleased:release==='unreleased',tracks:tracks.map(t=>({title:t.title,style:t.style,confirmed:t.confirmed,bpm:t.report?.bpm??undefined,acoustic:t.report?makeAcousticProfile(t.report):undefined,radarClips:t.radarClips}))};
+    if(!c.tracks.length){location.hash=radar?'#labelradar':('#label-desk'+(name?'?label='+encodeURIComponent(name):''));return;}
+    try{if(localStorage.getItem(campaignKey)&&!window.confirm('Replace current Label Desk demo details with this pack? Existing label statuses and notes stay; review saved drafts before sending.'))return;localStorage.setItem(campaignKey,JSON.stringify(c));location.hash=radar?'#labelradar':('#label-desk'+(name?'?label='+encodeURIComponent(name):''));}catch{setNotice('Unable to transfer this pack: browser storage unavailable.');}
   }
   function exportRows(){
     const allKinds=(['Label','DJ','Playlist'] as const).flatMap(k=>sortContactRows(rankDemoPack(profile,k,imported,adjacent),k==='Label'?sort:'fit'));
@@ -97,7 +98,7 @@ export default function DemoPack({classify,onBack,active}:Props){
     '', 'Thanks for listening!',artist.trim()
   ].join('\n'):'';
   return <main className="workspace demo-pack">
-    <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Demo Pack</span><button className="workspace-button-secondary" onClick={onBack}>Release studio</button><button className="workspace-button-primary" disabled={running} onClick={()=>transfer()}>Open Label Desk</button></header>
+    <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Demo Pack</span><button className="workspace-button-secondary" onClick={onBack}>Release studio</button><button className="workspace-button-primary" disabled={running} onClick={()=>transfer()}>Open Label Desk</button><button className="workspace-button-secondary" disabled={running} onClick={()=>transfer(undefined,true)}>LabelRadar Desk</button></header>
     <article className="workflow-card">
       <div className="workflow-heading"><h1>Three tracks. One demo pack.</h1><p className="workflow-question">Find labels and DJs for the whole playlist — or individual tracks.</p><p>Analyse each track, confirm its style and compare matches across the local catalogue. Audio stays on this device.</p></div>
       <div className="workflow-content">

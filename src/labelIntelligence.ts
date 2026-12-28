@@ -125,8 +125,9 @@ row('Violent Cases','Not assessed','Older Artcore label profile documents Berlin
 row('LoopCode Traxx','Not assessed','Historical Polish label founded in 2000, with archive vinyl release.','https://loopcode.net/','Documented archival vinyl and digital releases, not proof of current new artist intake.');
 const tierOrder:Record<PrestigeTier,number>={Flagship:0,Established:1,Specialist:2,Developing:3,'Not assessed':4};
 export const prestigeMethod='Prestige is a research-based tier (sales charts, catalogue, established roster and documented reach). Order inside a tier is editorial, not an industry-wide league table. Musical fit and demo availability are separate. Unassessed labels are not necessarily low prestige.';
+export function labelProfileByName(name:string):LabelProfile|undefined{return rows[normalizeStyle(name)];}
 export function labelProfile(entry:DirectoryEntry):LabelProfile|undefined{
-  return entry.kind==='Label'?rows[normalizeStyle(entry.name)]:undefined;
+  return entry.kind==='Label'?labelProfileByName(entry.name):undefined;
 }
 export function comparePrestige(a:DirectoryEntry,b:DirectoryEntry){
  const x=labelProfile(a),y=labelProfile(b);
