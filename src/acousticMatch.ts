@@ -30,6 +30,26 @@ export function acousticComparison(a:AcousticProfile,b:AcousticProfile){
  return {score,technicalScore,semanticScore,components:[...components.map(c=>({name:c.name,score:Math.round(c.score*100)})),...(semanticScore===null?[]:[{name:'CLAP semantic cosine',score:semanticScore}])],tempoCompared:tempo!==null,textureCompared:texture};
 }
 export function labelKey(name:string){const key=normalizeStyle(name);return ({rsntmusic:'rsnt'} as Record<string,string>)[key]??key;}
+/** A credited collaboration or remixer must not become an independent artist sample. */
+export function creditedArtists(reference:Pick<AcousticReference,'artist'|'title'>):string[]{
+ const split=(name:string)=>name.split(/,|\s+&\s+|\s+and\s+|\s+feat\.?\s+/i).map(normalizeStyle).filter(Boolean);
+ const remix=reference.title.match(/\(([^()]+?) (?:Extended |Original )?Remix\)/i)?.[1];
+ return [...new Set([...split(reference.artist??''),...split(remix??'')])];
+}
+export function artistOverlap(a:Pick<AcousticReference,'artist'|'title'>,b:Pick<AcousticReference,'artist'|'title'>){
+ const x=new Set(creditedArtists(a));return creditedArtists(b).some(v=>x.has(v));
+}
+/** Connected credit groups: A+B and B+C are correlated, not two independent samples. */
+export function independentArtistGroups(refs:readonly Pick<AcousticReference,'artist'|'title'>[]){
+ const groups:Set<string>[]=[];
+ for(const ref of refs){
+  const artists=creditedArtists(ref);if(!artists.length)continue;
+  const next=new Set(artists);
+  for(let i=groups.length-1;i>=0;i--)if([...groups[i]].some(a=>next.has(a))){for(const a of groups[i])next.add(a);groups.splice(i,1);}
+  groups.push(next);
+ }
+ return groups.length;
+}
 export function catalogueSimilarity(scores:number[]){if(!scores.length)return null;const v=[...scores].sort((a,b)=>b-a),avg=(x:number[])=>x.reduce((s,n)=>s+n,0)/x.length;
  // Robust nearest neighbourhood, not a single cherry-picked match or one centroid.
  const near=avg(v.slice(0,Math.min(3,v.length))),middle=avg(v.slice(Math.floor((v.length-1)/2),Math.floor(v.length/2)+1));
@@ -43,11 +63,11 @@ export function compareLabelAudio(profile:AcousticProfile|undefined,label:string
   if(!unique.has(key)&&![...unique.values()].some(x=>JSON.stringify({...x.profile,semantic:undefined})===signature))unique.set(key,r);
  }
  const comparisons=profile?[...unique.values()].flatMap(r=>{const c=acousticComparison(profile,r.profile);return c?[{...c,reference:r}]:[]}):[];
- comparisons.sort((a,b)=>b.score-a.score);const score=catalogueSimilarity(comparisons.map(c=>c.score));const artists=new Set(comparisons.map(c=>normalizeStyle(c.reference.artist??'')).filter(Boolean)).size;
+ comparisons.sort((a,b)=>b.score-a.score);const score=catalogueSimilarity(comparisons.map(c=>c.score));const artists=independentArtistGroups(comparisons.map(c=>c.reference));
  const isDated=(c:typeof comparisons[number])=>{const d=Date.parse(c.reference.released??'');return /^https:\/\//i.test(c.reference.url)&&Number.isFinite(d)&&d<=Date.now()&&Date.now()-d<=730*86400000};
  const rich=comparisons.filter(c=>c.textureCompared&&c.tempoCompared).length,dated=comparisons.filter(isDated).length;
  const eligible=comparisons.filter(c=>isDated(c)&&c.textureCompared&&c.tempoCompared);
- const artistCount=(list:typeof comparisons)=>new Set(list.map(c=>normalizeStyle(c.reference.artist??'')).filter(Boolean)).size;
+ const artistCount=(list:typeof comparisons)=>independentArtistGroups(list.map(c=>c.reference));
  const confidence=eligible.length>=3&&artistCount(eligible)>=2?'multi-reference':comparisons.length?'limited':'none';
  const semanticRefs=comparisons.filter(c=>c.semanticScore!==null);
  const semanticEligible=eligible.filter(c=>c.semanticScore!==null);

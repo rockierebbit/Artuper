@@ -25,3 +25,17 @@ test('reference backup preserves AI profiles and rejects malformed or unsafe rec
 test('artist-separated benchmark compares technical and CLAP retrieval and does not invent outcomes',()=>{const set=['One','Two','Three','Four'].flatMap((label,j)=>Array.from({length:4},(_,i)=>ref(label,i,j)));const out=benchmarkVibe(set);assert.equal(out.trials,16);assert.equal(out.aiTop1,16);assert(out.techTop1<out.aiTop1);assert.equal(benchmarkVibe(set.slice(0,2)).trials,0);});
 
 test('demo analysis portability keeps private links and ledgers out, preserves existing artist styles and rejects foreign artist',()=>{const c={artist:'KAZAYSKY',bio:'',playlist:'https://example.test/private',unreleased:true,tracks:[{title:'Demo',style:'Acid Techno',confirmed:true,link:'https://example.test/private-track',acoustic:profile(1),radarClips:[{start:20,end:40,score:90,openingScore:95}]}]};const raw=exportDemoProfiles(c);assert(!raw.includes('private'));const d=parseDemoProfiles(raw);const blank={...c,tracks:[{title:'Demo',style:'Hard Trance',confirmed:true,link:'https://example.test/private-track'}]};const merged=mergeDemoProfiles(blank,d);assert.equal(merged.updated,1);assert.equal(merged.campaign.tracks[0].style,'Hard Trance');assert.equal(merged.campaign.tracks[0].link,blank.tracks[0].link);assert(merged.campaign.tracks[0].acoustic.semantic);assert.throws(()=>mergeDemoProfiles({...c,artist:'Another artist'},d));assert.throws(()=>parseDemoProfiles(raw.replace('\"end\": 40','\"end\": 999')));});
+test('Beatport track URL tags survive import without claiming catalogue verification',()=>{
+ const tags={artist:'Artist',label:'Example',date:'2026-01-01',trackUrl:'https://www.beatport.com/track/example/12345?tracking=foo'};
+ const good=resolveDraft('music.mp3',tags,[],[]);assert.equal(good.url,'https://www.beatport.com/track/example/12345');assert.equal(good.source,'file-tags');
+ for(const url of ['https://beatport.com.evil.test/track/example/12345','https://user@beatport.com/track/example/12345','http://beatport.com/track/example/12345','https://www.beatport.com/label/example/12345'])assert.equal(resolveDraft('music.mp3',{...tags,trackUrl:url},[],[]).url,'');
+});
+test('shared collaborators cannot inflate evidence confidence or held-out accuracy',()=>{
+ const refs=Array.from({length:3},(_,i)=>({...ref('Close',i,1),artist:'Same Artist, Collaborator '+i}));
+ assert.equal(compareLabelAudio(profile(1),'Close',refs).artists,1);
+ assert.equal(compareLabelAudio(profile(1),'Close',refs).semanticConfidence,'limited');
+ const extra={...ref('Close',3,1),artist:'Independent Artist'};
+ assert.equal(compareLabelAudio(profile(1),'Close',[...refs,extra]).semanticConfidence,'multi-reference');
+ const set=['One','Two','Three'].flatMap((label,j)=>Array.from({length:4},(_,i)=>({...ref(label,i,j),artist:'Common Artist, '+label+' '+i})));
+ assert.equal(benchmarkVibe(set).trials,0);
+});
