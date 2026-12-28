@@ -51,7 +51,7 @@ export function rankRadar(artist:string,tracks:PitchTrack[],labels:RadarLabel[],
   return labels.flatMap(label=>{
    const matches=preferred.filter(r=>label.tags.some(t=>n(t)===n(r.name)));if(!matches.length)return [];
    const best=matches.sort((a,b)=>b.weight-a.weight)[0],key=radarKey(artist,track.title,label.id);
-   const fit=Math.round(Math.max(0,best.weight-(label.broad?23:0)-(label.source==='research'?15:0)+Math.min(5,(matches.length-1)*2)));
+   const fit=Math.round(Math.min(100,Math.max(0,best.weight-(label.broad?23:0)-(label.source==='research'?15:0)+Math.min(5,(matches.length-1)*2))));
    const reach=label.streams===undefined?null:Math.round(Math.min(100,Math.log10(label.streams+1)/8*100));
    // Reach is a transparent proxy, not prestige or a prediction. No coverage = no ranking.
    const prestige=labelProfileByName(label.name),tierScore={Flagship:100,Established:88,Specialist:64,Developing:40,'Not assessed':null} as const;const prestigeScore=prestige?tierScore[prestige.tier]:null;

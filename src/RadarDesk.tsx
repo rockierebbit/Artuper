@@ -56,7 +56,8 @@ export default function RadarDesk(){
  .sort((a,b)=>sort==='fit'?b.fit-a.fit||b.priority-a.priority:sort==='reach'?(b.prestigeScore??b.reach??-1)-(a.prestigeScore??a.reach??-1)||b.fit-a.fit:b.priority-a.priority);
  const totals=creditSummary(data.ledger,data.budget);
  const chosenStart=(row:RankRadar)=>{const saved=data.clips[nameKey(row.track.title)]??(row.track.radarClips?.length?{clips:row.track.radarClips,selected:0}:undefined);return saved?.manual??saved?.clips[saved.selected]?.start;};
- const eligible=ranked.filter(r=>chosenStart(r)!==undefined&&campaign.artist.trim()&&campaign.unreleased);
+ const clipScore=(row:RankRadar)=>{const saved=data.clips[nameKey(row.track.title)]??(row.track.radarClips?.length?{clips:row.track.radarClips,selected:0}:undefined);return saved?.manual===undefined?saved?.clips[saved.selected]?.score??0:0;};
+ const eligible=ranked.filter(r=>chosenStart(r)!==undefined&&campaign.artist.trim()&&campaign.unreleased).sort((a,b)=>b.priority-a.priority||clipScore(b)-clipScore(a)||b.fit-a.fit);
  const suggested=allocateCredits(eligible,totals.remaining,data.ledger);
  const notificationMatch=matchNotification(notification,data.ledger);
  const patchCampaign=(c:Partial<PitchCampaign>)=>{setSelectedRow(null);setCampaign(p=>({...p,...c}));};
