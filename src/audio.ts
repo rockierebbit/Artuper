@@ -7,7 +7,7 @@ export type AudioReport={duration:number; bpm:number|null; confidence:number; te
 const db=(v:number)=>20*Math.log10(Math.max(v,1e-8));
 
 export async function analyzeAudio(file:File,onDecoded?:(buffer:AudioBuffer)=>void):Promise<AudioReport>{
- if(file.size>100*1024*1024)throw new Error('Choose an audio file under 100 MB.');
+ if(file.size>200*1024*1024)throw new Error('Choose an audio file under 200 MB.');
  const ctx=new AudioContext();
  try{
  const b=await ctx.decodeAudioData(await file.arrayBuffer());

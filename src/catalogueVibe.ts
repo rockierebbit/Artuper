@@ -1,4 +1,5 @@
-import {catalogueSimilarity,labelKey,compareLabelAudio,type AcousticReference,type AcousticProfile} from './acousticMatch';
+import {catalogueSimilarity,labelKey,compareLabelAudio,recommendLabelHook,type AcousticReference,type AcousticProfile} from './acousticMatch';
+import type {RadarClip} from './radarClip';
 import {normalizeStyle} from './styleMatching';
 export type ReleaseReference={label:string;artist:string;title:string;released:string;genres:string[];bpm?:number;url:string};
 const row=(label:string,url:string,items:string[]):ReleaseReference[]=>items.map(item=>{const [artist,title,released,genres,bpm]=item.split('~');return {label,artist,title,released,genres:genres.split('|'),bpm:Number(bpm)||undefined,url};});
@@ -37,11 +38,13 @@ export function matchCatalogue(label:string,recs:readonly {name:string;weight:nu
  scores.sort((a,b)=>b.score-a.score);const score=catalogueSimilarity(scores.map(r=>r.score)),artists=new Set(scores.map(r=>normalizeStyle(r.artist))).size;
  return {score,count:scores.length,artists,nearest:scores.slice(0,3),releases:scores,medianBpm:(()=>{const v=scores.flatMap(r=>r.bpm&&r.bpm>=100?[r.bpm]:[]).sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:null})()};
 }
-export function evaluateVibe(label:string,track:{acoustic?:AcousticProfile;bpm?:number},tagFit:number,recs:readonly {name:string;weight:number}[],prestige:number|null,local:readonly AcousticReference[],catalogue:readonly ReleaseReference[]){
+export function evaluateVibe(label:string,track:{acoustic?:AcousticProfile;bpm?:number;radarClips?:RadarClip[]},tagFit:number,recs:readonly {name:string;weight:number}[],prestige:number|null,local:readonly AcousticReference[],catalogue:readonly ReleaseReference[]){
  const sonic=compareLabelAudio(track.acoustic,label,local),metadata=matchCatalogue(label,recs,track.acoustic?.tempoReliable?track.acoustic.bpm??track.bpm:track.bpm,catalogue);
  // Musical evidence dominates prestige. Missing evidence is not a zero or an invented match.
  const components=[{weight:25,value:tagFit},...(sonic.score===null?[]:[{weight:sonic.confidence==='multi-reference'?55:30,value:sonic.score}]),...(metadata.score===null?[]:[{weight:15,value:metadata.score}]),...(prestige===null?[]:[{weight:5,value:prestige}])];
  const priority=Math.round(components.reduce((s,c)=>s+c.weight*c.value,0)/components.reduce((s,c)=>s+c.weight,0));
  const ready=sonic.confidence==='multi-reference'&&sonic.score!==null&&sonic.score>=72&&tagFit>=65;
- return {sonic,metadata,priority,ready,evidence:sonic.confidence==='multi-reference'?'Measured catalogue sample':sonic.count?'Limited audio sample':metadata.count?'Public release metadata only':'Genre tags only'};
+ const semanticReady=ready&&sonic.semanticConfidence==='multi-reference'&&sonic.semanticScore!==null&&sonic.semanticScore>=70;
+ const hook=recommendLabelHook(track.acoustic,track.radarClips??[],sonic.compared.map(c=>c.reference));
+ return {sonic,metadata,priority,ready,semanticReady,hook,evidence:sonic.semanticConfidence==='multi-reference'?'CLAP + measured catalogue sample':sonic.semanticCount?'Limited CLAP comparison':sonic.confidence==='multi-reference'?'Measured catalogue sample':sonic.count?'Limited audio sample':metadata.count?'Public release metadata only':'Genre tags only'};
 }

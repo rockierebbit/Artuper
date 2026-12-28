@@ -1,7 +1,9 @@
 import type {AudioReport} from './audio';
 import type {AudioTexture} from './audioTexture';
+import {semanticComparison,scoreSemanticHook,type SemanticProfile} from './semanticAudio';
+import type {RadarClip} from './radarClip';
 import {normalizeStyle} from './styleMatching';
-export type AcousticProfile={version:1;bpm:number|null;tempoReliable:boolean;bands:number[];dynamicRange:number;contrast:number;duration:number;active:boolean;texture?:AudioTexture};
+export type AcousticProfile={version:1;bpm:number|null;tempoReliable:boolean;bands:number[];dynamicRange:number;contrast:number;duration:number;active:boolean;texture?:AudioTexture;semantic?:SemanticProfile};
 export type AcousticReference={id:string;label:string;title:string;url:string;profile:AcousticProfile;artist?:string;released?:string};
 export const referenceKey='artuper.acoustic-references.v1';
 export function makeAcousticProfile(r:AudioReport):AcousticProfile{
@@ -18,8 +20,10 @@ export function acousticComparison(a:AcousticProfile,b:AcousticProfile){
  const tempo=a.tempoReliable&&b.tempoReliable&&a.bpm&&b.bpm?clamp(1-Math.abs(a.bpm-b.bpm)/24):null;
  const x=a.texture,y=b.texture,texture=!!(x&&y&&x.spectrum.length===8&&y.spectrum.length===8&&[...x.spectrum,...y.spectrum,x.flatness,y.flatness,x.tonalFocus,y.tonalFocus,x.pulse,y.pulse,x.transients,y.transients].every(finite));
  const components=[{name:'Tonal balance',score:band,weight:.23},{name:'Dynamic range',score:dynamics,weight:.12},{name:'Section contrast',score:arrangement,weight:.1},...(tempo!==null?[{name:'Tempo',score:tempo,weight:.25}]:[]),...(texture&&x&&y?[{name:'Spectral texture',score:clamp(1-x.spectrum.reduce((s,v,i)=>s+Math.abs(v-y.spectrum[i]),0)),weight:.16},{name:'Tonality / noise texture',score:clamp(1-2*(Math.abs(x.flatness-y.flatness)+Math.abs(x.tonalFocus-y.tonalFocus))/2),weight:.10},{name:'Pulse / transient activity',score:clamp(1-1.6*(Math.abs(x.pulse-y.pulse)+Math.abs(x.transients-y.transients))/2),weight:.14}]:[])];
- const score=Math.round(100*components.reduce((s,v)=>s+v.score*v.weight,0)/components.reduce((s,v)=>s+v.weight,0));
- return {score,components:components.map(c=>({name:c.name,score:Math.round(c.score*100)})),tempoCompared:tempo!==null,textureCompared:texture};
+ const technicalScore=Math.round(100*components.reduce((s,v)=>s+v.score*v.weight,0)/components.reduce((s,v)=>s+v.weight,0));
+ const semanticScore=semanticComparison(a.semantic,b.semantic);
+ const score=semanticScore===null?technicalScore:Math.round(.4*technicalScore+.6*semanticScore);
+ return {score,technicalScore,semanticScore,components:[...components.map(c=>({name:c.name,score:Math.round(c.score*100)})),...(semanticScore===null?[]:[{name:'CLAP semantic cosine',score:semanticScore}])],tempoCompared:tempo!==null,textureCompared:texture};
 }
 export function labelKey(name:string){const key=normalizeStyle(name);return ({rsntmusic:'rsnt'} as Record<string,string>)[key]??key;}
 export function catalogueSimilarity(scores:number[]){if(!scores.length)return null;const v=[...scores].sort((a,b)=>b-a),avg=(x:number[])=>x.reduce((s,n)=>s+n,0)/x.length;
@@ -31,15 +35,31 @@ export function compareLabelAudio(profile:AcousticProfile|undefined,label:string
  const unique=new Map<string,AcousticReference>();
  for(const r of refs){if(labelKey(r.label)!==labelKey(label)||!r.profile.active)continue;const key=normalizeStyle((r.artist??'')+' '+r.title.replace(/\s+(original mix|extended mix|radio edit)$/i,''));if(!key)continue;
   // Same title / artist or identical extracted fingerprint cannot inflate sample size.
-  const signature=JSON.stringify(r.profile);
-  if(!unique.has(key)&&![...unique.values()].some(x=>JSON.stringify(x.profile)===signature))unique.set(key,r);
+  const signature=JSON.stringify({...r.profile,semantic:undefined});
+  if(!unique.has(key)&&![...unique.values()].some(x=>JSON.stringify({...x.profile,semantic:undefined})===signature))unique.set(key,r);
  }
  const comparisons=profile?[...unique.values()].flatMap(r=>{const c=acousticComparison(profile,r.profile);return c?[{...c,reference:r}]:[]}):[];
  comparisons.sort((a,b)=>b.score-a.score);const score=catalogueSimilarity(comparisons.map(c=>c.score));const artists=new Set(comparisons.map(c=>normalizeStyle(c.reference.artist??'')).filter(Boolean)).size;
- const rich=comparisons.filter(c=>c.textureCompared&&c.tempoCompared).length;
- const dated=comparisons.filter(c=>{const d=Date.parse(c.reference.released??'');return /^https:\/\//i.test(c.reference.url)&&Number.isFinite(d)&&d<=Date.now()&&Date.now()-d<=730*86400000}).length;
- const confidence=rich>=3&&artists>=2&&dated>=3?'multi-reference':comparisons.length?'limited':'none';
- return {score,count:comparisons.length,artists,rich,dated,confidence,nearest:comparisons.slice(0,3)};
+ const isDated=(c:typeof comparisons[number])=>{const d=Date.parse(c.reference.released??'');return /^https:\/\//i.test(c.reference.url)&&Number.isFinite(d)&&d<=Date.now()&&Date.now()-d<=730*86400000};
+ const rich=comparisons.filter(c=>c.textureCompared&&c.tempoCompared).length,dated=comparisons.filter(isDated).length;
+ const eligible=comparisons.filter(c=>isDated(c)&&c.textureCompared&&c.tempoCompared);
+ const artistCount=(list:typeof comparisons)=>new Set(list.map(c=>normalizeStyle(c.reference.artist??'')).filter(Boolean)).size;
+ const confidence=eligible.length>=3&&artistCount(eligible)>=2?'multi-reference':comparisons.length?'limited':'none';
+ const semanticRefs=comparisons.filter(c=>c.semanticScore!==null);
+ const semanticEligible=eligible.filter(c=>c.semanticScore!==null);
+ const semanticScore=catalogueSimilarity(semanticRefs.map(c=>c.semanticScore!));
+ const semanticConfidence=semanticEligible.length>=3&&artistCount(semanticEligible)>=2?'multi-reference':semanticRefs.length?'limited':'none';
+ return {score,count:comparisons.length,artists,rich,dated,confidence,semanticScore,semanticCount:semanticRefs.length,semanticConfidence,compared:comparisons,nearest:comparisons.slice(0,3)};
+
+}
+export function recommendLabelHook(profile:AcousticProfile|undefined,clips:readonly RadarClip[],refs:readonly AcousticReference[]){
+ if(!profile?.semantic)return null;
+ const candidates=clips.flatMap(clip=>{
+  if(clip.openingScore===undefined||clip.openingScore<65)return [];
+  const scores=refs.flatMap(r=>{const s=scoreSemanticHook(profile.semantic,clip.start,r.profile.semantic);return s===null?[]:[s]});
+  const match=catalogueSimilarity(scores);return match===null?[]:[{start:clip.start,end:clip.end,semanticScore:match,opening:clip.openingScore,score:Math.round(.55*clip.score+.45*match),references:scores.length}];
+ });
+ return candidates.sort((a,b)=>b.score-a.score||b.opening-a.opening)[0]??null;
 }
 export function rankAcousticLabels(tracks:readonly {acoustic?:AcousticProfile}[],refs:readonly AcousticReference[]){
  return [...new Set(refs.map(r=>r.label))].flatMap(label=>{
