@@ -26,6 +26,17 @@ export const catalogueSeed:ReleaseReference[]=[
  ...row('KLANG Rebellion Records',beatport+'track/tekkno-train/20499819',['Zdo~Tekkno Train~2025-07-04~Hard Techno~153']),
  ...row('KLANG Rebellion Records White Label',beatport+'label/klang-rebellion-records-white-label/118697/tracks',[
  "Sta'an~Echoes of Us~2026-08-21~Melodic Techno~135","Sta'an~Redemption~2026-07-03~Melodic Techno~140",'DaTiV~Sequence~2026-02-13~Melodic Techno~146','Fall In Trance~Emphasis~2025-12-26~Melodic Techno~140']),
+ ...row('Filth on Acid',beatport+'label/filth-on-acid/60985/tracks?page=1&per_page=150&preorders=false',[
+ 'Reinier Zonneveld, Fēlēs~Acid~2026-12-18~Neo Rave~148','Cynthia Spiering~Control~2026-12-18~Peak Time|Driving~148','Joyhauser~Timebreak~2026-12-18~Peak Time|Driving~140']),
+ ...row('Unit One Recordings',beatport+'label/unit-one-recordings/55863/tracks?page=1&per_page=50&preorders=true',[
+ 'Iain Cross~Take Me High~2026-09-08~Hard Trance~146','Safety Sam~XoXo~2026-03-27~Hard Trance~146']),
+ ...row('Outburst Records',beatport+'track/silver-arrow/29280117',['Mark Sherry, Allen Watts~Silver Arrow~2026-06-26~Tech Trance~142']),
+ ...row('Outburst Records',beatport+'track/wakeup-call/23611500',['Gary Maguire, Evangelos (GR)~Wakeup Call~2026-02-13~Tech Trance~140']),
+ ...row('Outburst Records',beatport+'track/pure-imagination/27749764',['Dan Cooper, Ren Faye, Brendan Bartels~Pure Imagination~2026-04-24~Tech Trance~140']),
+ ...row('Outburst Records',beatport+'track/more-than-10/29021870',['Vlind~More Than 10~2026-06-05~Tech Trance~142']),
+ ...row('Outburst Records',beatport+'track/engage/24263175',['BELINDA (CA)~Engage~2026-03-13~Tech Trance~140']),
+ ...row('Kraftek',beatport+'label/kraftek/17363/tracks',[
+ 'Pleasurekraft, Paula van Klar~Embrace the Serpent~2026-10-30~Mainstage~136','Paula van Klar~The Finest~2026-06-26~Tech Trance~140','Paula van Klar~Mandala~2026-04-10~Peak Time|Driving~136','Benjamin Di Bora~A Dream Called Existence~2026-01-09~Peak Time|Driving~134','Pleasurekraft, Zimmz~Sympoiesis~2025-10-31~Peak Time|Driving~134','Pleasurekraft~Simulacra~2025-10-03~Peak Time|Driving~134']),
 ];
 export const catalogueKey='artuper.catalogue-references.v1';
 export function readCatalogueReferences():ReleaseReference[]{try{const rows=JSON.parse(localStorage.getItem(catalogueKey)??'[]');return Array.isArray(rows)?rows.filter(validRelease):[]}catch{return []}}
@@ -42,7 +53,10 @@ export function evaluateVibe(label:string,track:{acoustic?:AcousticProfile;bpm?:
  const sonic=compareLabelAudio(track.acoustic,label,local),metadata=matchCatalogue(label,recs,track.acoustic?.tempoReliable?track.acoustic.bpm??track.bpm:track.bpm,catalogue);
  // Musical evidence dominates prestige. Missing evidence is not a zero or an invented match.
  const components=[{weight:25,value:tagFit},...(sonic.score===null?[]:[{weight:sonic.confidence==='multi-reference'?55:30,value:sonic.score}]),...(metadata.score===null?[]:[{weight:15,value:metadata.score}]),...(prestige===null?[]:[{weight:5,value:prestige}])];
- const priority=Math.round(components.reduce((s,c)=>s+c.weight*c.value,0)/components.reduce((s,c)=>s+c.weight,0));
+ const rawPriority=Math.round(components.reduce((s,c)=>s+c.weight*c.value,0)/components.reduce((s,c)=>s+c.weight,0));
+ // A perfect tag match is not a perfect sound match. Keep missing audio visibly provisional.
+ const evidenceCap=sonic.semanticConfidence==='multi-reference'?100:sonic.confidence==='multi-reference'?90:sonic.count?78:metadata.count>=3?74:metadata.count?65:55;
+ const priority=Math.min(evidenceCap,rawPriority);
  const ready=sonic.confidence==='multi-reference'&&sonic.score!==null&&sonic.score>=72&&tagFit>=65;
  const semanticReady=ready&&sonic.semanticConfidence==='multi-reference'&&sonic.semanticScore!==null&&sonic.semanticScore>=70;
  const hook=recommendLabelHook(track.acoustic,track.radarClips??[],sonic.compared.map(c=>c.reference));

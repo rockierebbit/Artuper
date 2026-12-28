@@ -3,12 +3,13 @@ import type {AudioTexture} from './audioTexture';
 import {semanticComparison,scoreSemanticHook,type SemanticProfile} from './semanticAudio';
 import type {RadarClip} from './radarClip';
 import {normalizeStyle} from './styleMatching';
-export type AcousticProfile={version:1;bpm:number|null;tempoReliable:boolean;bands:number[];dynamicRange:number;contrast:number;duration:number;active:boolean;texture?:AudioTexture;semantic?:SemanticProfile};
+export type AcousticProfile={version:1;bpm:number|null;tempoReliable:boolean;tempoAlternatives?:number[];bands:number[];dynamicRange:number;contrast:number;duration:number;active:boolean;texture?:AudioTexture;semantic?:SemanticProfile};
 export type AcousticReference={id:string;label:string;title:string;url:string;profile:AcousticProfile;artist?:string;released?:string};
 export const referenceKey='artuper.acoustic-references.v1';
 export function makeAcousticProfile(r:AudioReport):AcousticProfile{
  const sorted=r.waveform.filter(Number.isFinite).sort((a,b)=>a-b),hi=sorted[Math.floor(sorted.length*.9)]??0,lo=sorted[Math.floor(sorted.length*.2)]??0;
- return {version:1,bpm:r.bpm,tempoReliable:!!r.bpm&&!r.tempoAmbiguous&&r.confidence>=.2,bands:r.bands.map(v=>Math.max(0,Math.min(100,v))),dynamicRange:Math.max(0,Math.min(60,r.dynamicRange)),contrast:hi>0?Math.max(0,Math.min(1,1-lo/hi)):0,duration:r.duration,active:r.rmsDb>-65&&r.duration>=10,texture:r.texture};
+ const pulseAlternatives=r.bpm&&r.confidence>=.45&&r.tempoAmbiguous&&r.tempoCandidates?.length&&r.tempoCandidates.every(c=>c.correlation>=.25&&(Math.abs(c.bpm-r.bpm!)<=2||Math.abs(c.bpm/r.bpm!-2)<.04||Math.abs(r.bpm!/c.bpm-2)<.04))?[...new Set(r.tempoCandidates.map(c=>c.bpm))]:undefined;
+ return {version:1,bpm:r.bpm,tempoReliable:!!r.bpm&&!r.tempoAmbiguous&&r.confidence>=.2,tempoAlternatives:pulseAlternatives,bands:r.bands.map(v=>Math.max(0,Math.min(100,v))),dynamicRange:Math.max(0,Math.min(60,r.dynamicRange)),contrast:hi>0?Math.max(0,Math.min(1,1-lo/hi)):0,duration:r.duration,active:r.rmsDb>-65&&r.duration>=10,texture:r.texture};
 }
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const finite=(v:number)=>Number.isFinite(v);
@@ -17,9 +18,12 @@ export function acousticComparison(a:AcousticProfile,b:AcousticProfile){
  const band=clamp(1-a.bands.reduce((sum,v,i)=>sum+Math.abs(v-b.bands[i]),0)/100);
  const dynamics=clamp(1-Math.abs(a.dynamicRange-b.dynamicRange)/24);
  const arrangement=clamp(1-Math.abs(a.contrast-b.contrast));
- const tempo=a.tempoReliable&&b.tempoReliable&&a.bpm&&b.bpm?clamp(1-Math.abs(a.bpm-b.bpm)/24):null;
+ const choices=(p:AcousticProfile)=>p.tempoReliable&&p.bpm?[p.bpm]:(p.tempoAlternatives??[]).filter(v=>finite(v)&&v>=55&&v<=220).slice(0,4);
+ const ax=choices(a),bx=choices(b),exactTempo=a.tempoReliable&&b.tempoReliable;
+ const distance=ax.length&&bx.length?Math.min(...ax.flatMap(x=>bx.map(y=>Math.abs(x-y)))):null;
+ const tempo=distance===null?null:clamp(1-distance/24);
  const x=a.texture,y=b.texture,texture=!!(x&&y&&x.spectrum.length===8&&y.spectrum.length===8&&[...x.spectrum,...y.spectrum,x.flatness,y.flatness,x.tonalFocus,y.tonalFocus,x.pulse,y.pulse,x.transients,y.transients].every(finite));
- const components=[{name:'Tonal balance',score:band,weight:.23},{name:'Dynamic range',score:dynamics,weight:.12},{name:'Section contrast',score:arrangement,weight:.1},...(tempo!==null?[{name:'Tempo',score:tempo,weight:.25}]:[]),...(texture&&x&&y?[{name:'Spectral texture',score:clamp(1-x.spectrum.reduce((s,v,i)=>s+Math.abs(v-y.spectrum[i]),0)),weight:.16},{name:'Tonality / noise texture',score:clamp(1-2*(Math.abs(x.flatness-y.flatness)+Math.abs(x.tonalFocus-y.tonalFocus))/2),weight:.10},{name:'Pulse / transient activity',score:clamp(1-1.6*(Math.abs(x.pulse-y.pulse)+Math.abs(x.transients-y.transients))/2),weight:.14}]:[])];
+ const components=[{name:'Tonal balance',score:band,weight:.23},{name:'Dynamic range',score:dynamics,weight:.12},{name:'Section contrast',score:arrangement,weight:.1},...(tempo!==null?[{name:exactTempo?'Tempo':'Tempo pulse (half/double unresolved)',score:tempo,weight:exactTempo?.25:.13}]:[]),...(texture&&x&&y?[{name:'Spectral texture',score:clamp(1-x.spectrum.reduce((s,v,i)=>s+Math.abs(v-y.spectrum[i]),0)),weight:.16},{name:'Tonality / noise texture',score:clamp(1-2*(Math.abs(x.flatness-y.flatness)+Math.abs(x.tonalFocus-y.tonalFocus))/2),weight:.10},{name:'Pulse / transient activity',score:clamp(1-1.6*(Math.abs(x.pulse-y.pulse)+Math.abs(x.transients-y.transients))/2),weight:.14}]:[])];
  const technicalScore=Math.round(100*components.reduce((s,v)=>s+v.score*v.weight,0)/components.reduce((s,v)=>s+v.weight,0));
  const semanticScore=semanticComparison(a.semantic,b.semantic);
  const score=semanticScore===null?technicalScore:Math.round(.4*technicalScore+.6*semanticScore);
