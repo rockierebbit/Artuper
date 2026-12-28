@@ -1,6 +1,7 @@
 import {useEffect,useState,useRef} from 'react';
 import {analyzeVibeFile} from './localVibeAnalysis';
 import LibraryScannerPanel from './LibraryScannerPanel';
+import ContextualVibePanel from './ContextualVibePanel';
 import {mergeReference,MAX_LIBRARY_FILES} from './libraryImport';
 import {acousticComparison,referenceKey,type AcousticReference,type AcousticProfile} from './acousticMatch';
 import {catalogueSeed,readCatalogueReferences,mergeCatalogueReferences} from './catalogueVibe';
@@ -37,5 +38,5 @@ export default function AcousticMatchPanel({tracks,patchTrack,refs,setRefs,label
   {refs.filter(r=>!label||r.label===label).map(r=><div key={r.id} className="studio-item-card"><strong>{r.title}</strong><p><small>{r.label} · {r.artist??"Artist not recorded"} · {r.released??"Date not recorded"} · {r.profile.semantic?"CLAP + technical":r.profile.texture?"Rich technical profile":"Legacy basic profile"} · {r.profile.bpm??'—'} BPM{r.url&&<> · <a href={r.url} target="_blank" rel="noreferrer">Catalogue source</a></>}</small></p>
   <ul>{tracks.map((t,i)=>{const result=t.acoustic?acousticComparison(t.acoustic,r.profile):null;return <li key={i}>{t.title||'Track '+(i+1)} — {result?result.score+'/100 '+(result.semanticScore!==null?'CLAP + acoustic similarity':'technical feature match')+(!result.tempoCompared?' (tempo unavailable)':''):'No comparable audio'}{result&&<small> · {result.components.map(c=>c.name+' '+c.score).join(' · ')}</small>}</li>})}</ul>
   <button className="workspace-button-secondary" disabled={!!busy} onClick={()=>{try{persist(refs.filter(v=>v.id!==r.id))}catch(e){setStatus(e instanceof Error?e.message:String(e))}}}>Remove reference profile</button></div>)}
- </details><LibraryScannerPanel refs={refs} setRefs={setRefs} labels={labels}/></>;
+ </details><LibraryScannerPanel refs={refs} setRefs={setRefs} labels={labels}/><ContextualVibePanel tracks={tracks} refs={refs} labels={labels}/></>;
 }
