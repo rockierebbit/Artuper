@@ -23,13 +23,13 @@ export function parseDemoProfiles(content:string):{artist:string;tracks:ProfileT
  });
  return {artist,tracks};
 }
-export function mergeDemoProfiles(c:PitchCampaign,d:ReturnType<typeof parseDemoProfiles>):{campaign:PitchCampaign;added:number;updated:number}{
+export function mergeDemoProfiles(c:PitchCampaign,d:ReturnType<typeof parseDemoProfiles>,replaceMeasured=false):{campaign:PitchCampaign;added:number;updated:number}{
  if(c.artist.trim()&&normalizeStyle(c.artist)!==normalizeStyle(d.artist))throw new Error('Backup belongs to a different artist. Use the matching artist campaign.');
  const tracks=c.tracks.filter(t=>t.title.trim());let added=0,updated=0;
  for(const t of d.tracks){
   const i=tracks.findIndex(x=>normalizeStyle(x.title)===normalizeStyle(t.title));
   if(i<0){tracks.push({...t,confirmed:false});added++;}
-  else if(!tracks[i].acoustic?.active||!tracks[i].acoustic?.semantic&&t.acoustic?.semantic){const old=tracks[i];tracks[i]={...old,acoustic:t.acoustic,radarClips:t.radarClips,bpm:old.bpm??t.bpm,style:old.style||t.style};updated++;}
+  else if(replaceMeasured||!tracks[i].acoustic?.active||!tracks[i].acoustic?.semantic&&t.acoustic?.semantic){const old=tracks[i];tracks[i]={...old,acoustic:t.acoustic,radarClips:t.radarClips,bpm:old.bpm??t.bpm,style:old.style||t.style};updated++;}
  }
  return {campaign:{...c,artist:c.artist||d.artist,tracks},added,updated};
 }

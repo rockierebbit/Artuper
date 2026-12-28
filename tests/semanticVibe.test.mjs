@@ -47,3 +47,11 @@ test('bulk credit planning calibration needs sufficient independent holdouts and
  assert(creditPlanCalibration(strong).ready);
  assert(!creditPlanCalibration({...strong,aiTop1:8,aiTop3:20}).ready);
 });
+
+test('explicit measured-profile refresh changes only analysis and preserves artist-entered campaign fields',()=>{
+ const old={artist:'KAZAYSKY',playlist:'https://example.test/private',unreleased:true,tracks:[{title:'Demo',style:'Acid Techno',confirmed:true,bpm:142,link:'https://example.test/track',acoustic:profile(1)}]};
+ const incoming=parseDemoProfiles(exportDemoProfiles({...old,tracks:[{...old.tracks[0],style:'Hard Trance',bpm:145,acoustic:profile(2)}]}));
+ assert.equal(mergeDemoProfiles(old,incoming).updated,0);
+ const updated=mergeDemoProfiles(old,incoming,true);
+ assert.equal(updated.updated,1);assert.equal(updated.campaign.tracks[0].bpm,142);assert.equal(updated.campaign.tracks[0].style,'Acid Techno');assert.equal(updated.campaign.tracks[0].link,old.tracks[0].link);assert.equal(updated.campaign.tracks[0].confirmed,true);assert.equal(updated.campaign.tracks[0].acoustic.semantic.windows[0].vector,profile(2).semantic.windows[0].vector);
+});
