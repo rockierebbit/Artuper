@@ -1,3 +1,4 @@
+import CatalogueCoveragePanel from './CatalogueCoveragePanel';
 import LabelSoundResearchPanel from './LabelSoundResearchPanel';
 import {crossCheckedReferences,sourceCorroboration} from './labelSoundResearch';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -39,7 +40,7 @@ export default function ContextualVibePanel({tracks,refs,labels}:{tracks:PitchTr
    instance.postMessage(refs.filter(r=>sourceCorroboration(r).status!=='imprint conflict'));
   }catch(e){setError(e instanceof Error?e.message:'Benchmark failed.');stop();}
  }
- return <><LabelSoundResearchPanel refs={refs}/><details className="studio-item-card" open><summary><strong>Contextual vibe search · experimental</strong> · {eligible.length} multi-artist catalogues · {limited.length} limited</summary>
+ return <><CatalogueCoveragePanel tracks={tracks} refs={refs} catalogue={catalog}/><LabelSoundResearchPanel refs={refs}/><details className="studio-item-card" open><summary><strong>Contextual vibe search · experimental</strong> · {eligible.length} multi-artist catalogues · {limited.length} limited</summary>
   <p>Discover similar labels without a genre-tag filter. This alternative removes the sound shared by the library, then compares up to two independent artist groups per label. It is an exploratory ranking, not a confirmed demo opportunity or a predicted acceptance rate.</p>
   <div className="desk-fields"><label>Demo<select value={Math.min(index,Math.max(0,tracks.length-1))} onChange={e=>{setIndex(Number(e.target.value));setLimit(12);}}>{tracks.map((t,i)=><option value={i} key={i}>{t.title||'Demo '+(i+1)}</option>)}</select></label><label>Catalogue scope<select value={scope} onChange={e=>{setScope(e.target.value as 'recent'|'all'|'corroborated');setLimit(12);}}><option value="recent">Last 730 days · source link recorded</option><option value="all">All measured releases · historical included</option><option value="corroborated">Recent · cross-checked release families only</option></select></label></div>
   <label>Rank by<select value={method} onChange={e=>{setMethod(e.target.value as 'context'|'raw'|'consensus');setLimit(12);}}><option value="context">Contextual similarity (experimental)</option><option value="raw">Original CLAP similarity</option><option value="consensus">Agreement between both methods</option></select></label><label>Filter labels<input value={filter} onChange={e=>{setFilter(e.target.value);setLimit(12);}} placeholder="Label name"/></label>

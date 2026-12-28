@@ -1,3 +1,4 @@
+import {catalogueCorpus} from './catalogueCorpus';
 import {labelKey,type AcousticReference} from './acousticMatch';
 import {referenceIdentity} from './libraryImport';
 import {normalizeStyle} from './styleMatching';
@@ -43,11 +44,26 @@ export const soundResearch:LabelSoundResearch[]=[
 ];
 /** Match a release family, not a byte-identical recording. Original/Extended are treated as the same family; remixes remain distinct. */
 const sortedCredits=(artist:string)=>artist.split(/\s*(?:,| & | and )\s*/i).map(normalizeStyle).filter(Boolean).sort().join(', ');
-const family=(label:string,artist:string,title:string)=>referenceIdentity(label,sortedCredits(artist),title);
-export function releaseClaims(label:string){return soundResearch.find(r=>labelKey(r.label)===labelKey(label))?.claims??[];}
-export function claimMatches(ref:Pick<AcousticReference,'label'|'artist'|'title'>,claims=releaseClaims(ref.label)){
+export const catalogueFamily=(label:string,artist:string,title:string)=>referenceIdentity(label,sortedCredits(artist),title.replace(/ Extended Remix\)$/i,' Remix)'));
+const family=catalogueFamily;
+// Public distribution catalogue credits corroborate the release family, not the audio
+// version or independent licensing. The official KNTXT imprint mapping overrides the distributor umbrella.
+const byLabel=new Map<string,ReleaseClaim[]>(),byFamily=new Map<string,ReleaseClaim[]>();
+function indexClaim(label:string,c:ReleaseClaim){
+ const labelId=labelKey(label),key=family(label,c.artist,c.title);
+ if(!byLabel.has(labelId))byLabel.set(labelId,[]);
+ byLabel.get(labelId)!.push(c);
+ if(c.scope==='release family'){if(!byFamily.has(key))byFamily.set(key,[]);byFamily.get(key)!.push(c);}
+}
+for(const report of soundResearch)for(const c of report.claims)indexClaim(report.label,c);
+for(const row of catalogueCorpus){
+ indexClaim(row.label,claim(row.artist,row.title,row.url,row.released));
+ if(row.sourceLabel&&row.imprintUrl)indexClaim(row.sourceLabel,claim(row.artist,row.title,row.imprintUrl,row.released,'release family',row.label));
+}
+export function releaseClaims(label:string){return byLabel.get(labelKey(label))??[];}
+export function claimMatches(ref:Pick<AcousticReference,'label'|'artist'|'title'>,claims?:readonly ReleaseClaim[]){
  const key=family(ref.label,ref.artist??'',ref.title);
- return claims.filter(c=>c.scope==='release family'&&family(ref.label,c.artist,c.title)===key);
+ return claims?claims.filter(c=>c.scope==='release family'&&family(ref.label,c.artist,c.title)===key):byFamily.get(key)??[];
 }
 export function sourceCorroboration(ref:Pick<AcousticReference,'label'|'artist'|'title'>){
  const matches=claimMatches(ref);

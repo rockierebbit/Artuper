@@ -1,8 +1,9 @@
-import {sourceCorroboration} from './labelSoundResearch';
-import {catalogueSimilarity,labelKey,compareLabelAudio,recommendLabelHook,type AcousticReference,type AcousticProfile} from './acousticMatch';
+import {sourceCorroboration,catalogueFamily} from './labelSoundResearch';
+import {catalogueCorpus} from './catalogueCorpus';
+import {labelKey,creditedArtists,independentArtistGroups,compareLabelAudio,recommendLabelHook,type AcousticReference,type AcousticProfile} from './acousticMatch';
 import type {RadarClip} from './radarClip';
 import {normalizeStyle} from './styleMatching';
-export type ReleaseReference={label:string;artist:string;title:string;released:string;genres:string[];bpm?:number;url:string};
+export type ReleaseReference={label:string;artist:string;title:string;released:string;genres:string[];bpm?:number;url:string;variant?:string;sourceLabel?:string;imprintUrl?:string};
 const row=(label:string,url:string,items:string[]):ReleaseReference[]=>items.map(item=>{const [artist,title,released,genres,bpm]=item.split('~');return {label,artist,title,released,genres:genres.split('|'),bpm:Number(bpm)||undefined,url};});
 const beatport='https://www.beatport.com/';
 /** Public metadata sample checked 2026-12-28. No reference audio attached. */
@@ -33,7 +34,6 @@ export const catalogueSeed:ReleaseReference[]=[
  ...row('Techno Germany Records',beatport+'artist/vendex/633603/tracks',['O.B.I., Vendex~Unleash Chaos~2026-12-11~Hard Techno~156']),
  ...row('Techno Germany Records',beatport+'label/techno-germany-records/90175/tracks?page=1&per_page=50',[
  'Neon Graveyard, scullly, 7.Stock~SONNE SCHEINT NICHT MEHR~2026-09-04~Hard Techno~156','Noise Not War, LIO (DE), NELL (DE)~ROT WIRD SCHWARZ~2026-08-28~Hard Techno~154']),
- ...row('KNTXT',beatport+'track/haunted-house-feat-waio/21337210',['Waio, Acid Asian~Haunted House (feat. WAIO)~2025-09-18~Psy-Trance~155']),
  ...row('KNTXT',beatport+'pt/track/mystical-energy/20300114',['Alignment~Mystical Energy~2025-04-24~Hard Dance / Hardcore~150']),
  ...row('KNTXT',beatport+'label/kntxt/80918/tracks',['Charlotte de Witte~Another Place~2026-09-24~Peak Time|Driving~140']),
  ...row('Drumcode',beatport+'label/drumcode/2027/tracks?page=3',[
@@ -69,19 +69,65 @@ export const catalogueSeed:ReleaseReference[]=[
  ...row('Outburst Records',beatport+'track/engage/24263175',['BELINDA (CA)~Engage~2026-03-13~Tech Trance~140']),
  ...row('Kraftek',beatport+'label/kraftek/17363/tracks',[
  'Pleasurekraft, Paula van Klar~Embrace the Serpent~2026-10-30~Mainstage~136','Paula van Klar~The Finest~2026-06-26~Tech Trance~140','Paula van Klar~Mandala~2026-04-10~Peak Time|Driving~136','Benjamin Di Bora~A Dream Called Existence~2026-01-09~Peak Time|Driving~134','Pleasurekraft, Zimmz~Sympoiesis~2025-10-31~Peak Time|Driving~134','Pleasurekraft~Simulacra~2025-10-03~Peak Time|Driving~134']),
+ ...catalogueCorpus,
 ];
 export const catalogueKey='artuper.catalogue-references.v1';
 export function readCatalogueReferences():ReleaseReference[]{try{const rows=JSON.parse(localStorage.getItem(catalogueKey)??'[]');return Array.isArray(rows)?rows.filter(validRelease):[]}catch{return []}}
 function validRelease(r:ReleaseReference){try{return typeof r.label==='string'&&!!r.label.trim()&&typeof r.title==='string'&&!!r.title.trim()&&typeof r.artist==='string'&&!!r.artist.trim()&&Array.isArray(r.genres)&&r.genres.length>0&&r.genres.every(g=>typeof g==='string')&&/^\d{4}-\d{2}-\d{2}$/.test(r.released)&&Number.isFinite(Date.parse(r.released))&&new URL(r.url).protocol==='https:'&&(r.bpm===undefined||Number.isFinite(r.bpm)&&r.bpm>=40&&r.bpm<=250)}catch{return false}}
 export function importCatalogueRows(input:string){return input.split(/\r?\n/).flatMap(line=>{const [label,artist,title,released,genres,bpm,url]=line.split(/\t|~/).map(x=>x.trim());const r={label,artist,title,released,genres:genres?.split('|')??[],bpm:bpm?Number(bpm):undefined,url};return validRelease(r)?[r]:[]})}
-export function mergeCatalogueReferences(rows:readonly ReleaseReference[]){const result=new Map<string,ReleaseReference>();for(const r of rows){if(!validRelease(r)||sourceCorroboration(r).status==='imprint conflict')continue;const key=[labelKey(r.label),normalizeStyle(r.artist),normalizeStyle(r.title.replace(/\s+(original mix|extended mix|radio edit)$/i,''))].join(':');result.set(key,r)}return [...result.values()]}
+export function mergeCatalogueReferences(rows:readonly ReleaseReference[]){
+ const result=new Map<string,ReleaseReference>();
+ for(const r of rows){
+  if(!validRelease(r)||sourceCorroboration(r).status==='imprint conflict')continue;
+  const key=catalogueFamily(r.label,r.artist,r.title);
+  const old=result.get(key);
+  // A reissue or compilation should not make an older recording seem newer.
+  // Prefer distribution snapshot rows when the release date is identical.
+  if(!old||r.released<old.released||r.released===old.released)result.set(key,r);
+ }
+ return [...result.values()];
+}
+const days=(r:ReleaseReference,now:number)=>(now-Date.parse(r.released))/86400000;
+export function recentCatalogue(label:string,refs:readonly ReleaseReference[],now=Date.now()){
+ return mergeCatalogueReferences(refs.filter(r=>labelKey(r.label)===labelKey(label))).filter(r=>days(r,now)>=0&&days(r,now)<=730);
+}
+/** Recency and diversity: a whole compilation released on one day and a prolific artist cannot count as independent tastes. */
+export function catalogueWeights(rows:readonly ReleaseReference[],now=Date.now()){
+ const dates=new Map<string,number>(),credits=new Map<string,number>();
+ const artists=rows.map(r=>creditedArtists(r));
+ rows.forEach((r,i)=>{dates.set(r.released,(dates.get(r.released)??0)+1);for(const a of artists[i])credits.set(a,(credits.get(a)??0)+1);});
+ return rows.map((r,i)=>Math.pow(.5,Math.max(0,days(r,now))/365)/Math.max(1,dates.get(r.released)??1,...artists[i].map(a=>credits.get(a)??1)));
+}
+function weightedMean(values:readonly {value:number;weight:number}[]){
+ const total=values.reduce((sum,v)=>sum+v.weight,0);return total?values.reduce((sum,v)=>sum+v.value*v.weight,0)/total:null;
+}
+export function catalogueProfile(label:string,refs:readonly ReleaseReference[],now=Date.now()){
+ const releases=recentCatalogue(label,refs,now),weights=catalogueWeights(releases,now),total=weights.reduce((a,b)=>a+b,0),genre=new Map<string,{name:string;weight:number;count:number}>();
+ releases.forEach((r,i)=>{const unique=new Map(r.genres.map(g=>[normalizeStyle(g),g]));for(const [key,name] of unique){const g=genre.get(key)??{name,weight:0,count:0};g.weight+=weights[i];g.count++;genre.set(key,g);}});
+ const tempos=releases.flatMap((r,i)=>r.bpm&&r.bpm>=100&&r.bpm<=200?[{value:r.bpm,weight:weights[i]}]:[]).sort((a,b)=>a.value-b.value);
+ const tempoTotal=tempos.reduce((a,b)=>a+b.weight,0);function quantile(q:number){if(!tempos.length)return null;let acc=0;for(const t of tempos){acc+=t.weight;if(acc>=tempoTotal*q)return t.value;}return tempos[tempos.length-1].value;}
+ return {releases,weights,count:releases.length,artistGroups:independentArtistGroups(releases),releaseDays:new Set(releases.map(r=>r.released)).size,uniqueCreditStrings:new Set(releases.map(r=>normalizeStyle(r.artist))).size,genreShares:[...genre.values()].map(g=>({...g,share:total?g.weight/total:0})).sort((a,b)=>b.share-a.share),medianBpm:quantile(.5),bpmLow:quantile(.1),bpmHigh:quantile(.9),ambiguousBpm:releases.filter(r=>r.bpm!==undefined&&(r.bpm<100||r.bpm>200)).length};
+}
 export function matchCatalogue(label:string,recs:readonly {name:string;weight:number}[],bpm:number|undefined,refs:readonly ReleaseReference[],now=Date.now()){
- const candidates=mergeCatalogueReferences(refs).filter(r=>labelKey(r.label)===labelKey(label)&&Date.parse(r.released)<=now&&now-Date.parse(r.released)<=730*86400000);
+ const profile=catalogueProfile(label,refs,now),candidates=profile.releases;
  const genreWeight=(r:ReleaseReference)=>Math.max(0,...recs.filter(g=>r.genres.some(v=>normalizeStyle(v)===normalizeStyle(g.name))).map(g=>g.weight));
  const genreMatches=candidates.filter(r=>genreWeight(r)>0).length;
- const scores=candidates.map(r=>{const genre=genreWeight(r);const tempo=bpm&&r.bpm&&r.bpm>=100?Math.max(0,100-Math.abs(bpm-r.bpm)*5):null;return {...r,score:Math.round(tempo===null?genre:.65*genre+.35*tempo)};});
- scores.sort((a,b)=>b.score-a.score);const score=catalogueSimilarity(scores.map(r=>r.score)),artists=new Set(scores.map(r=>normalizeStyle(r.artist))).size;
- return {score,count:scores.length,artists,genreMatches,genreConflict:recs.length>0&&scores.length>=4&&artists>=3&&genreMatches===0,nearest:scores.slice(0,3),releases:scores,medianBpm:(()=>{const v=scores.flatMap(r=>r.bpm&&r.bpm>=100?[r.bpm]:[]).sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:null})()};
+ const scores=candidates.map((r,i)=>{const genre=genreWeight(r);const tempo=bpm&&r.bpm&&r.bpm>=100&&r.bpm<=200?Math.max(0,100-Math.abs(bpm-r.bpm)*5):null;return {...r,weight:profile.weights[i],score:Math.round(tempo===null?genre:.65*genre+.35*tempo)};});
+ const mean=weightedMean(scores.map(r=>({value:r.score,weight:r.weight})));
+ const genreCoverage=weightedMean(scores.map(r=>({value:genreWeight(r)>0?1:0,weight:r.weight})));
+ scores.sort((a,b)=>b.score-a.score);
+ // Near matches matter, but one outlier must not overrule the weighted catalogue direction.
+ const near=weightedMean(scores.slice(0,Math.max(1,Math.ceil(scores.length/4))).map(r=>({value:r.score,weight:r.weight})));
+ const score=mean===null?null:Math.round(.7*mean+.3*(near??mean));
+ return {score,count:scores.length,artists:profile.uniqueCreditStrings,artistGroups:profile.artistGroups,releaseDays:profile.releaseDays,genreMatches,genreCoverage,genreConflict:recs.length>0&&scores.length>=4&&profile.artistGroups>=3&&genreMatches===0,nearest:scores.slice(0,3),releases:scores,medianBpm:profile.medianBpm};
+}
+/** Prefer new independent artists/new days for the next authorized audio measurement. */
+export function catalogueAcquisitionQueue(label:string,refs:readonly ReleaseReference[],measured:readonly AcousticReference[],limit=20,now=Date.now()){
+ const candidates=recentCatalogue(label,refs,now).filter(r=>!measured.some(m=>m.profile.active&&m.profile.semantic&&catalogueFamily(m.label,m.artist??'',m.title)===catalogueFamily(r.label,r.artist,r.title)));
+ const usedArtists=new Set(measured.filter(m=>labelKey(m.label)===labelKey(label)&&m.profile.active&&m.profile.semantic).flatMap(creditedArtists)),usedDays=new Set(measured.filter(m=>labelKey(m.label)===labelKey(label)&&m.profile.active&&m.profile.semantic).flatMap(m=>m.released?[m.released]:[]));
+ const chosen:ReleaseReference[]=[];
+ while(candidates.length&&chosen.length<limit){const priority=(r:ReleaseReference)=>Number(!creditedArtists(r).some(a=>usedArtists.has(a)))*2+Number(!usedDays.has(r.released))+Math.pow(.5,days(r,now)/365);candidates.sort((a,b)=>priority(b)-priority(a)||b.released.localeCompare(a.released));const r=candidates.shift()!;chosen.push(r);for(const n of creditedArtists(r))usedArtists.add(n);usedDays.add(r.released);}
+ return chosen;
 }
 export function evaluateVibe(label:string,track:{acoustic?:AcousticProfile;bpm?:number;radarClips?:RadarClip[]},tagFit:number,recs:readonly {name:string;weight:number}[],prestige:number|null,local:readonly AcousticReference[],catalogue:readonly ReleaseReference[]){
  const sonic=compareLabelAudio(track.acoustic,label,local),metadata=matchCatalogue(label,recs,track.acoustic?.tempoReliable?track.acoustic.bpm??track.bpm:track.bpm,catalogue);

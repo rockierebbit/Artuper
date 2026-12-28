@@ -20,7 +20,7 @@ test('imprint conflict excluded, packages and curation do not establish attribut
  const conflict=ref('KNTXT','Charlotte de Witte, Avalon, GMS','How You Move (Age of Acid Remix)');
  assert.equal(sourceCorroboration(conflict).status,'imprint conflict');
  assert.equal(sourceCorroboration(conflict).claim.imprint,'RPM');
- assert.equal(sourceCorroboration(ref('KNTXT','SAMOH','Changing Worlds')).status,'not cross-checked');
+ assert.equal(sourceCorroboration(ref('KNTXT','SAMOH','Changing Worlds EP')).status,'not cross-checked');
  assert.deepEqual(crossCheckedReferences([conflict,ref('Armada Music','Random Artist','Anything')]),[]);
 });
 test('research queue contains unmeasured release families, not EPs or other imprints',()=>{
