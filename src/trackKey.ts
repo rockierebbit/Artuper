@@ -13,6 +13,10 @@ const templates = notes.flatMap((note, root) => [major, minor].map((profile, mod
   return {name: note + (mode === 0 ? ' major' : ' minor'), values: values.map(value => value / norm)};
 }));
 
+/** All keys, for manual correction. On dense, bass-heavy tracks the estimate often
+ * confuses major with minor, so the interface always asks the artist to check it. */
+export const keyNames=templates.map(t=>t.name);
+
 export function estimateTrackKey(audio: AudioBuffer) {
   const stride = Math.max(1, Math.floor(audio.sampleRate / 11025));
   const rate = audio.sampleRate / stride;

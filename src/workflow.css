@@ -550,3 +550,8 @@
   .workspace .workflow-footer :is(a, button),
   .workspace progress.workflow-progress::-webkit-progress-value { transition: none; }
 }
+
+.start-exits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.start-exits>*{margin:0;text-align:left;text-decoration:none;color:inherit;display:block;height:100%}
+.start-exits h2{margin:0 0 6px;font-size:1.15rem}.start-exits p{margin:0;font-weight:400}
+.start-more>summary{cursor:pointer;padding:12px 0}

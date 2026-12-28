@@ -488,7 +488,7 @@ function AudioAnalysis({file, onSelection, onAnalysis, corrections, initialRepor
   const tempo = report && report.confidence >= 0.25 ? report.bpm : null;
   const tempoText = corrections?.bpm != null ? corrections.bpm + ' BPM (confirmed)' : tempo === null ? 'Uncertain' : tempo + ' BPM (estimated)';
   const keyText = report?.profile.key
-    ? report.profile.key + (report.profile.keyMargin < 0.04 ? ' · low confidence' : '')
+    ? report.profile.key + ' · check major/minor'
     : 'Undetermined';
   const lufsText = typeof report?.lufs === 'number' ? report.lufs.toFixed(1) + ' LUFS'
     : readingSavedMetrics ? 'Measuring…' : savedReportNeedsMetrics ? 'Run analysis again' : 'Unavailable';
@@ -751,10 +751,6 @@ function App() {
       {status && <small role="status">{status}</small>}
     </>}>
     <div className="workflow-page" hidden={step !== 'project'}>
-      <section className="studio-item-card"><h2>Find a label for your demos</h2><p>Research catalogues, prepare individual pitches and keep track of submissions. No audio upload needed.</p><a className="workspace-button-primary" href="#label-desk">Open Label Desk</a></section>
-      <section className="studio-item-card"><h2>Pitch three tracks together</h2><p>Analyse a three-track playlist and find shared label and DJ matches.</p><button className="workspace-button-primary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Open Demo Pack</button></section>
-      <FirstReleaseGuide hasTrack={track !== null} onNavigate={go}/>
-      <ReleaseCommandCenter hasTrack={track !== null} artist={artist} title={title} hasAnalysis={analysis !== null}/>
       <section aria-label="Audio file and artist">
         <h2>Audio file and artist</h2>
         <label>Artist<input value={artist} onChange={event => updateSettings({artist: event.target.value})} placeholder="Artist name"/></label>
@@ -772,11 +768,20 @@ function App() {
           <RememberAudio track={track} allowRemember={!project}/>
         </details>
       </section>
+      <nav className="start-exits" aria-label="What do you want to do?">
+        <a className="studio-item-card" href="#demo-pack"><h2>Find labels</h2><p>Add three tracks, confirm their styles and get a shortlist.</p></a>
+        <a className="studio-item-card" href="#dj-desk"><h2>Reach DJs</h2><p>Find DJs who play your sound and track promo messages.</p></a>
+        <button type="button" className="studio-item-card" disabled={!track || busy} onClick={() => go('track')}><h2>Promote this track</h2><p>{track ? 'Pick the best clip, then plan video and ads.' : 'Add a track above first.'}</p></button>
+      </nav>
       <ReleaseProjectsPanel projects={projects} activeId={project?.id ?? null} name={title} setName={setTitle}
         releaseDate={releaseDate} setReleaseDate={value => updateSettings({releaseDate: value})}
         hasTrack={track !== null} dirty={dirty} busy={busy} status={status}
         onSave={() => void save()} onOpen={id => void open(id)} onNew={startNew}/>
-      <ViralLab title={title} artist={artist} style=""/>
+      <details className="start-more"><summary>Guide, release checklist and Viral Lab</summary>
+        <FirstReleaseGuide hasTrack={track !== null} onNavigate={go}/>
+        <ReleaseCommandCenter hasTrack={track !== null} artist={artist} title={title} hasAnalysis={analysis !== null}/>
+        <ViralLab title={title} artist={artist} style=""/>
+      </details>
     </div>
 
     <div className="workflow-page" hidden={step !== 'track'}>

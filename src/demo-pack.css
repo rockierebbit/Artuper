@@ -22,3 +22,6 @@
 .label-intelligence-controls{display:grid;gap:.45rem;margin:.75rem 0}
 .label-intelligence-controls label{max-width:390px}
 .label-intelligence-controls select{width:100%;margin-top:.25rem}
+.demo-pack .demo-pack-same{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.demo-pack .demo-pack-same label{flex:1 1 280px}
+.demo-pack .demo-pack-metrics select{width:100%}

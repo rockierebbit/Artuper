@@ -3,6 +3,7 @@ import {analyzeAudio,type AudioReport} from './audio';
 import {labelResearchStyle} from './analysisEvidence';
 import {extractGenreExcerpts} from './genreClient';
 import {loadResearch,safeWebUrl} from './labelResearch';
+import {keyNames} from './trackKey';
 import {rankDemoPack,makeDemoPackCsv,packMatchText,isSoundCloudPlaylistUrl} from './demoPackRanking';
 import type {OutreachKind} from './outreachDirectory';
 import LabelIntelligence,{LabelSort} from './LabelProfileCard';
@@ -13,7 +14,7 @@ import {makeAcousticProfile} from './acousticMatch';
 import {measureRadarClips,type RadarClip} from './radarClip';
 
 type Tags=NonNullable<AudioReport['musicTags']>;
-type Track={file:File;title:string;style:string;confirmed:boolean;report?:AudioReport;radarClips?:RadarClip[];tags?:Tags;status:string;error?:string};
+type Track={file:File;title:string;style:string;confirmed:boolean;musicKey?:string;report?:AudioReport;radarClips?:RadarClip[];tags?:Tags;status:string;error?:string};
 type Props={classify:(file:File,progress:(message:string)=>void,isActive:()=>boolean,partial:(tags:Tags)=>void,prepared?:Float32Array[])=>Promise<Tags>;onBack:()=>void;active:boolean};
 const displayDuration=(seconds:number)=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 export default function DemoPack({classify,onBack,active}:Props){
@@ -24,19 +25,21 @@ export default function DemoPack({classify,onBack,active}:Props){
   const [running,setRunning]=useState(false);
   const [notice,setNotice]=useState('');
   const [kind,setKind]=useState<OutreachKind>('Label');
-  const [adjacent,setAdjacent]=useState(true);
+  const [showLoose,setShowLoose]=useState(false);
+  const [packStyle,setPackStyle]=useState('');
   const [routeOnly,setRouteOnly]=useState(false);
   const [allOnly,setAllOnly]=useState(false);
   const [showAll,setShowAll]=useState(false);
-  const [sort,setSort]=useState<'prestige'|'fit'>('prestige');
+  const [sort,setSort]=useState<'prestige'|'fit'>('fit');
   const [imported,setImported]=useState(loadResearch);
   const alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false};},[]);
   useEffect(()=>{if(active)setImported(loadResearch());},[active]);
   const profile=tracks.map(({title,style,confirmed})=>({title,style,confirmed}));
   const known=tracks.filter(t=>t.style.trim()).length;
-  const results=useMemo(()=>rankDemoPack(profile,kind,imported,adjacent),[tracks,kind,imported,adjacent]);
-  const filtered=sortContactRows(results.filter(row=>(!routeOnly||(row.entry.route==='submission'||row.entry.route==='instagram'))&&(!allOnly||row.coverage===3&&tracks.length===3&&known===3)),kind==='Label'?sort:'fit');
+  const confirmedAll=tracks.length===3&&tracks.every(t=>t.confirmed&&t.style.trim());
+  const results=useMemo(()=>confirmedAll?rankDemoPack(profile,kind,imported,true):[],[tracks,kind,imported]);
+  const filtered=sortContactRows(results.filter(row=>(showLoose||row.fit!=='loose')&&(!routeOnly||(row.entry.route==='submission'||row.entry.route==='instagram'))&&(!allOnly||row.coverage===3&&tracks.length===3&&known===3)),kind==='Label'?sort:'fit');
   const shown=showAll?filtered:filtered.slice(0,12);
   const patch=(index:number,change:Partial<Track>)=>setTracks(previous=>previous.map((t,i)=>i===index?{...t,...change}:t));
   function choose(files:FileList|null){
@@ -87,7 +90,7 @@ export default function DemoPack({classify,onBack,active}:Props){
     try{if(localStorage.getItem(campaignKey)&&!window.confirm('Replace current Label Desk demo details with this pack? Existing label statuses and notes stay; review saved drafts before sending.'))return;localStorage.setItem(campaignKey,JSON.stringify(c));location.hash=radar?'#labelradar':('#label-desk'+(name?'?label='+encodeURIComponent(name):''));}catch{setNotice('Unable to transfer this pack: browser storage unavailable.');}
   }
   function exportRows(){
-    const allKinds=(['Label','DJ','Playlist'] as const).flatMap(k=>sortContactRows(rankDemoPack(profile,k,imported,adjacent),k==='Label'?sort:'fit'));
+    const allKinds=(['Label','DJ','Playlist'] as const).flatMap(k=>sortContactRows(rankDemoPack(profile,k,imported,true).filter(r=>showLoose||r.fit!=='loose'),k==='Label'?sort:'fit'));
     const blob=new Blob([makeDemoPackCsv(allKinds,profile)],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='artuper-demo-pack-contacts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -111,11 +114,12 @@ export default function DemoPack({classify,onBack,active}:Props){
         <div className="workspace-inline-actions"><button className="workspace-button-primary" disabled={running||tracks.length!==3} onClick={()=>void analyse([0,1,2])}>{running?'Analysing pack…':'Analyse all three tracks'}</button></div>
         <p><small>The first local model download may be slow. Genre suggestions are tentative and may include multiple styles. Unmastered demos are accepted. This screen does not upload files or send messages; results are held in this tab until it is reloaded.</small></p>
         {notice&&<p role="status">{notice}</p>}</section>
-        {!!tracks.length&&<section className="demo-pack-section"><h2>2. Individual track analyses</h2><div className="demo-pack-tracks">
+        {!!tracks.length&&<section className="demo-pack-section"><h2>2. Confirm your styles</h2><p>You know your sound better than the model. Its suggestions are only a hint; the shortlist appears after you confirm all three tracks.</p>
+          <div className="demo-pack-same"><label>Same styles for all three tracks<input value={packStyle} disabled={running} placeholder="e.g. Acid Techno / Hard Trance / Cinematic Techno" onChange={e=>setPackStyle(e.target.value)}/></label><button className="workspace-button-primary" disabled={running||!packStyle.trim()} onClick={()=>setTracks(previous=>previous.map(t=>({...t,style:packStyle.trim(),confirmed:true})))}>Confirm for all three</button></div><div className="demo-pack-tracks">
           {tracks.map((t,i)=><div className="studio-item-card" key={t.file.name+'-'+i}>
             <label>Track {i+1} title<input value={t.title} disabled={running} onChange={e=>patch(i,{title:e.target.value})}/></label>
             <p className="demo-pack-status" role="status">{t.status}</p>
-            {t.report&&<dl className="demo-pack-metrics"><div><dt>Duration</dt><dd>{displayDuration(t.report.duration)}</dd></div><div><dt>Estimated BPM</dt><dd>{t.report.bpm??'—'}</dd></div><div><dt>Estimated key</dt><dd>{t.report.profile.key??'—'}</dd></div><div><dt>LUFS-I (estimate)</dt><dd>{t.report.lufs==null?'—':t.report.lufs.toFixed(1)}</dd></div><div><dt>Peak dBFS</dt><dd>{t.report.peakDb.toFixed(1)}</dd></div><div><dt>Character</dt><dd>{t.report.profile.brightness}</dd></div></dl>}
+            {t.report&&<dl className="demo-pack-metrics"><div><dt>Duration</dt><dd>{displayDuration(t.report.duration)}</dd></div><div><dt>Estimated BPM</dt><dd>{t.report.bpm??'—'}</dd></div><div><dt>Key — check major/minor</dt><dd><select aria-label={'Key of '+t.title} value={t.musicKey??''} onChange={e=>patch(i,{musicKey:e.target.value||undefined})}><option value="">{t.report.profile.key?t.report.profile.key+' (estimate)':'Unknown'}</option>{keyNames.map(k=><option key={k}>{k}</option>)}</select></dd></div><div><dt>LUFS-I (estimate)</dt><dd>{t.report.lufs==null?'—':t.report.lufs.toFixed(1)}</dd></div><div><dt>Peak dBFS</dt><dd>{t.report.peakDb.toFixed(1)}</dd></div><div><dt>Character</dt><dd>{t.report.profile.brightness}</dd></div></dl>}
             {t.report?.tempoAmbiguous&&<p><small>Check tempo ambiguity: {t.report.tempoCandidates?.map(c=>c.bpm).join(', ')} BPM.</small></p>}
             {t.report&&<div aria-label={'Genre analysis for '+t.title}><p><strong>Main genre:</strong> {t.tags?.genre??(running?'Analysing…':'Not classified yet')}</p><p><strong>Suggested styles:</strong> {labelResearchStyle(undefined,t.tags?.style,t.tags?.candidates)||(running?'Analysing…':'No reliable suggestion yet')}</p>{t.tags&&<p><strong>Mood:</strong> {t.tags.mood}{t.tags.candidates.length>0&&<small> · Alternatives: {t.tags.candidates.map(c=>c.label+' ('+c.votes+'/'+c.excerpts+' excerpts)').join(', ')}</small>}</p>}</div>}
             {t.error&&<p><small>{t.error}</small></p>}
@@ -125,21 +129,22 @@ export default function DemoPack({classify,onBack,active}:Props){
           </div>)}
         </div></section>}
         <section className="demo-pack-section"><h2>3. Combined shortlist</h2>
-          <p>Match catalogue tags across each track; direct tags are stronger than related genres. These are research leads, not verified listening matches or confirmed open inboxes. Check recent releases and the current submission route before sending.</p>
+          <p>Labels that document several of your styles come first. Neighbouring genres are kept apart as loosely related. These are research leads, not verified listening matches or confirmed open inboxes. Check recent releases and the current submission route before sending.</p>
           <div className="workspace-inline-actions">{(['Label','DJ','Playlist'] as const).map(k=><button key={k} aria-pressed={kind===k} onClick={()=>{setKind(k);setShowAll(false)}}>{k==='DJ'?'DJs':k+'s'}</button>)}</div>
           <div className="demo-pack-filters">
-            <label className="demo-pack-check"><input type="checkbox" checked={adjacent} onChange={e=>setAdjacent(e.target.checked)}/> Include adjacent genres</label>
+            <label className="demo-pack-check"><input type="checkbox" checked={showLoose} onChange={e=>setShowLoose(e.target.checked)}/> Show loosely related ({results.filter(r=>r.fit==='loose').length})</label>
             <label className="demo-pack-check"><input type="checkbox" checked={routeOnly} onChange={e=>setRouteOnly(e.target.checked)}/> Listed demo or profile route only</label>
             <label className="demo-pack-check"><input type="checkbox" checked={allOnly} disabled={known!==3} onChange={e=>setAllOnly(e.target.checked)}/> All three tracks match</label>
           </div>
           {kind==='Label'&&<LabelSort sort={sort} onSort={setSort} total={filtered.length} assessed={filtered.filter(r=>{const p=labelProfile(r.entry);return p&&p.tier!=='Not assessed'}).length}/>}
-          <p><strong>{filtered.length} {kind==='DJ'?'DJs':kind.toLowerCase()+'s'}</strong> · {known}/3 styles available · {tracks.filter(t=>t.confirmed).length}/3 confirmed{known===3?' · '+results.filter(r=>r.coverage===3).length+' match all three by catalogue tags':''}.</p>
-          <button disabled={!known} onClick={exportRows}>Export all labels, DJs and playlists (CSV)</button>
+          <p><strong>{filtered.length} {kind==='DJ'?'DJs':kind.toLowerCase()+'s'}</strong> · {tracks.filter(t=>t.confirmed).length}/3 styles confirmed{confirmedAll?' · '+results.filter(r=>r.fit==='strong').length+' strong, '+results.filter(r=>r.fit==='good').length+' good':''}.</p>
+          <button disabled={!confirmedAll} onClick={exportRows}>Export all labels, DJs and playlists (CSV)</button>
           {kind==='Label'&&release!=='unreleased'&&<p>Some labels require unreleased material; identify released tracks before pitching.</p>}
-          {known===0&&<p>Add the three files and enter or analyse their styles to see relevant contacts.</p>}
+          {!confirmedAll&&<p>Add three tracks and confirm the style of each one to see contacts.</p>}
           {shown.map(row=><article className="studio-item-card demo-pack-result" key={row.entry.name}>
-            <div className="demo-pack-result-head"><h3>{row.entry.name}</h3><span>{row.coverage}/{tracks.length} tag matches · {row.direct} direct</span></div>
-            <ul>{row.tracks.map((match,i)=><li key={i}><strong>{tracks[i].title}:</strong> {packMatchText(match,tracks[i])}</li>)}</ul>
+            <div className="demo-pack-result-head"><h3>{row.entry.name}</h3><span>{row.fit==='strong'?'Strong fit':row.fit==='good'?'Good fit':'Loosely related'}</span></div>
+            <p>{row.styles.length?<><strong>Your styles in its catalogue:</strong> {row.styles.join(', ')}</>:'None of your styles is listed directly.'}{row.relatedStyles.length>0&&<> · also close to {row.relatedStyles.join(', ')}</>}</p>
+            {new Set(tracks.map(t=>t.style)).size>1&&<ul>{row.tracks.map((match,i)=><li key={i}><strong>{tracks[i].title}:</strong> {packMatchText(match,tracks[i])}</li>)}</ul>}
             <p>{row.entry.evidence}</p>
             <LabelIntelligence entry={row.entry}/>
             <p><small>{row.entry.checkedAt?'Recorded source review: '+row.entry.checkedAt:'No recorded live route verification.'} {row.entry.guidance}</small></p>
