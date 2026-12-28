@@ -1,3 +1,4 @@
+import {sourceCorroboration} from './labelSoundResearch';
 import {catalogueSimilarity,labelKey,compareLabelAudio,recommendLabelHook,type AcousticReference,type AcousticProfile} from './acousticMatch';
 import type {RadarClip} from './radarClip';
 import {normalizeStyle} from './styleMatching';
@@ -34,7 +35,7 @@ export const catalogueSeed:ReleaseReference[]=[
  'Neon Graveyard, scullly, 7.Stock~SONNE SCHEINT NICHT MEHR~2026-09-04~Hard Techno~156','Noise Not War, LIO (DE), NELL (DE)~ROT WIRD SCHWARZ~2026-08-28~Hard Techno~154']),
  ...row('KNTXT',beatport+'track/haunted-house-feat-waio/21337210',['Waio, Acid Asian~Haunted House (feat. WAIO)~2025-09-18~Psy-Trance~155']),
  ...row('KNTXT',beatport+'pt/track/mystical-energy/20300114',['Alignment~Mystical Energy~2025-04-24~Hard Dance / Hardcore~150']),
- ...row('KNTXT',beatport+'label/kntxt/80918/tracks',['SAMOH~Excluded~2026-05-21~Raw Trance|Trance (Raw / Deep / Hypnotic)~144','Charlotte de Witte~Another Place~2026-09-24~Peak Time|Driving~140']),
+ ...row('KNTXT',beatport+'label/kntxt/80918/tracks',['Charlotte de Witte~Another Place~2026-09-24~Peak Time|Driving~140']),
  ...row('Drumcode',beatport+'label/drumcode/2027/tracks?page=3',[
  '19:26, Bittermind~Dancing~2026-07-31~Peak Time|Driving~130','Rafael Cerato, Charles D (USA)~Right Now~2026-07-31~Peak Time|Driving~128','Mark Reeve~Work~2026-07-31~Peak Time|Driving~132','KENZ (US)~Blade~2026-07-31~Mainstage~132','Layton Giordani, KASIA (ofc)~The Realm~2026-07-17~Peak Time|Driving~130','Oliver Huntemann, Kaufmann (DE)~K.O.~2026-07-03~Peak Time|Driving~130']),
  ...row('HTE Recordings',beatport+'label/hte-recordings/64429/tracks?page=1&per_page=50&preorders=true',[
@@ -73,12 +74,14 @@ export const catalogueKey='artuper.catalogue-references.v1';
 export function readCatalogueReferences():ReleaseReference[]{try{const rows=JSON.parse(localStorage.getItem(catalogueKey)??'[]');return Array.isArray(rows)?rows.filter(validRelease):[]}catch{return []}}
 function validRelease(r:ReleaseReference){try{return typeof r.label==='string'&&!!r.label.trim()&&typeof r.title==='string'&&!!r.title.trim()&&typeof r.artist==='string'&&!!r.artist.trim()&&Array.isArray(r.genres)&&r.genres.length>0&&r.genres.every(g=>typeof g==='string')&&/^\d{4}-\d{2}-\d{2}$/.test(r.released)&&Number.isFinite(Date.parse(r.released))&&new URL(r.url).protocol==='https:'&&(r.bpm===undefined||Number.isFinite(r.bpm)&&r.bpm>=40&&r.bpm<=250)}catch{return false}}
 export function importCatalogueRows(input:string){return input.split(/\r?\n/).flatMap(line=>{const [label,artist,title,released,genres,bpm,url]=line.split(/\t|~/).map(x=>x.trim());const r={label,artist,title,released,genres:genres?.split('|')??[],bpm:bpm?Number(bpm):undefined,url};return validRelease(r)?[r]:[]})}
-export function mergeCatalogueReferences(rows:readonly ReleaseReference[]){const result=new Map<string,ReleaseReference>();for(const r of rows){if(!validRelease(r))continue;const key=[labelKey(r.label),normalizeStyle(r.artist),normalizeStyle(r.title.replace(/\s+(original mix|extended mix|radio edit)$/i,''))].join(':');result.set(key,r)}return [...result.values()]}
+export function mergeCatalogueReferences(rows:readonly ReleaseReference[]){const result=new Map<string,ReleaseReference>();for(const r of rows){if(!validRelease(r)||sourceCorroboration(r).status==='imprint conflict')continue;const key=[labelKey(r.label),normalizeStyle(r.artist),normalizeStyle(r.title.replace(/\s+(original mix|extended mix|radio edit)$/i,''))].join(':');result.set(key,r)}return [...result.values()]}
 export function matchCatalogue(label:string,recs:readonly {name:string;weight:number}[],bpm:number|undefined,refs:readonly ReleaseReference[],now=Date.now()){
  const candidates=mergeCatalogueReferences(refs).filter(r=>labelKey(r.label)===labelKey(label)&&Date.parse(r.released)<=now&&now-Date.parse(r.released)<=730*86400000);
- const scores=candidates.map(r=>{const genre=Math.max(0,...recs.filter(g=>r.genres.some(v=>normalizeStyle(v)===normalizeStyle(g.name))).map(g=>g.weight));const tempo=bpm&&r.bpm&&r.bpm>=100?Math.max(0,100-Math.abs(bpm-r.bpm)*5):null;return {...r,score:Math.round(tempo===null?genre:.65*genre+.35*tempo)};});
+ const genreWeight=(r:ReleaseReference)=>Math.max(0,...recs.filter(g=>r.genres.some(v=>normalizeStyle(v)===normalizeStyle(g.name))).map(g=>g.weight));
+ const genreMatches=candidates.filter(r=>genreWeight(r)>0).length;
+ const scores=candidates.map(r=>{const genre=genreWeight(r);const tempo=bpm&&r.bpm&&r.bpm>=100?Math.max(0,100-Math.abs(bpm-r.bpm)*5):null;return {...r,score:Math.round(tempo===null?genre:.65*genre+.35*tempo)};});
  scores.sort((a,b)=>b.score-a.score);const score=catalogueSimilarity(scores.map(r=>r.score)),artists=new Set(scores.map(r=>normalizeStyle(r.artist))).size;
- return {score,count:scores.length,artists,nearest:scores.slice(0,3),releases:scores,medianBpm:(()=>{const v=scores.flatMap(r=>r.bpm&&r.bpm>=100?[r.bpm]:[]).sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:null})()};
+ return {score,count:scores.length,artists,genreMatches,genreConflict:recs.length>0&&scores.length>=4&&artists>=3&&genreMatches===0,nearest:scores.slice(0,3),releases:scores,medianBpm:(()=>{const v=scores.flatMap(r=>r.bpm&&r.bpm>=100?[r.bpm]:[]).sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:null})()};
 }
 export function evaluateVibe(label:string,track:{acoustic?:AcousticProfile;bpm?:number;radarClips?:RadarClip[]},tagFit:number,recs:readonly {name:string;weight:number}[],prestige:number|null,local:readonly AcousticReference[],catalogue:readonly ReleaseReference[]){
  const sonic=compareLabelAudio(track.acoustic,label,local),metadata=matchCatalogue(label,recs,track.acoustic?.tempoReliable?track.acoustic.bpm??track.bpm:track.bpm,catalogue);
@@ -87,9 +90,9 @@ export function evaluateVibe(label:string,track:{acoustic?:AcousticProfile;bpm?:
  const rawPriority=Math.round(components.reduce((s,c)=>s+c.weight*c.value,0)/components.reduce((s,c)=>s+c.weight,0));
  // A perfect tag match is not a perfect sound match. Keep missing audio visibly provisional.
  const evidenceCap=sonic.semanticConfidence==='multi-reference'?100:sonic.confidence==='multi-reference'?90:sonic.count?78:metadata.count>=3?74:metadata.count?65:55;
- const priority=Math.min(evidenceCap,rawPriority);
- const ready=sonic.confidence==='multi-reference'&&sonic.score!==null&&sonic.score>=72&&tagFit>=65;
+ const priority=Math.min(metadata.genreConflict?45:evidenceCap,rawPriority);
+ const ready=!metadata.genreConflict&&sonic.confidence==='multi-reference'&&sonic.score!==null&&sonic.score>=72&&tagFit>=65;
  const semanticReady=ready&&sonic.semanticConfidence==='multi-reference'&&sonic.semanticScore!==null&&sonic.semanticScore>=70;
  const hook=recommendLabelHook(track.acoustic,track.radarClips??[],sonic.compared.map(c=>c.reference));
- return {sonic,metadata,priority,ready,semanticReady,hook,evidence:sonic.semanticConfidence==='multi-reference'?'CLAP + measured catalogue sample':sonic.semanticCount?'Limited CLAP comparison':sonic.confidence==='multi-reference'?'Measured catalogue sample':sonic.count?'Limited audio sample':metadata.count?'Public release metadata only':'Genre tags only'};
+ return {sonic,metadata,priority,ready,semanticReady,hook,evidence:metadata.genreConflict?'Catalogue genre conflict — research only':sonic.semanticConfidence==='multi-reference'?'CLAP + measured catalogue sample':sonic.semanticCount?'Limited CLAP comparison':sonic.confidence==='multi-reference'?'Measured catalogue sample':sonic.count?'Limited audio sample':metadata.count?'Public release metadata only':'Genre tags only'};
 }

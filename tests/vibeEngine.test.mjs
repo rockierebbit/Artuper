@@ -23,3 +23,16 @@ test('late impact cannot outrank immediate opening with comparable sustained dri
 test('spectral texture measures audible signal, rejects silent audio',()=>{const rate=16000,samples=new Float32Array(rate*12);for(let i=0;i<samples.length;i++)samples[i]=.2*Math.sin(2*Math.PI*180*i/rate);const fake={sampleRate:rate,numberOfChannels:1,length:samples.length,getChannelData:()=>samples};const p=measureAudioTexture(fake,Array(1200).fill(.14));assert(p&&p.spectrum.length===8);assert(Math.abs(p.spectrum.reduce((a,b)=>a+b,0)-1)<1e-5);samples.fill(0);assert.equal(measureAudioTexture(fake,Array(1200).fill(0)),undefined);});
 test('a tag-only match is visibly provisional and a catalogue sample has a separate evidence cap',()=>{const r=rankRadar('Artist',tracks,[label('Unknown'),label('HTE Recordings')],[],{},[],catalogueSeed);const u=r.find(x=>x.label.name==='Unknown');assert.equal(u.fit,100);assert(u.priority<=55);assert(r.find(x=>x.label.name==='HTE Recordings').priority<=74);});
 test('strong half/double tempo choices compare as rhythm evidence, not confirmed BPM',()=>{const r=compareLabelAudio({...a,tempoReliable:false,tempoAlternatives:[72,145]},'Close',refs);assert.equal(r.rich,3);assert.equal(r.compared[0].components.some(c=>c.name.includes('half/double')),true);assert.equal(r.confidence,'multi-reference');});
+test('a substantial sampled catalogue with zero genre overlap blocks automated credit allocation, even with strong audio',()=>{
+ const catalogue=Array.from({length:5},(_,i)=>({label:'Close',artist:'Artist '+i,title:'Psy '+i,released:recent,genres:['Psy-Trance'],bpm:145,url:'https://example.test/psy/'+i}));
+ const rank=rankRadar('Artist',tracks,[label('Close')],[],{},refs,catalogue)[0];
+ assert(rank.vibe.sonic.score>=72);
+ assert.equal(rank.vibe.metadata.genreConflict,true);
+ assert.equal(rank.vibe.ready,false);
+ assert.equal(rank.vibe.semanticReady,false);
+ assert(rank.priority<=45);
+ assert.deepEqual(allocateCredits([rank],5,[],false),[]);
+ assert.deepEqual(allocateCredits([rank],5,[],true),[]);
+ const small=rankRadar('Artist',tracks,[label('Close')],[],{},refs,catalogue.slice(0,2))[0];
+ assert.equal(small.vibe.metadata.genreConflict,false);
+});

@@ -1,3 +1,4 @@
+import {sourceCorroboration} from './labelSoundResearch';
 import {useEffect,useMemo,useState} from 'react';
 import {findOutreach,type DirectoryEntry} from './outreachDirectory';
 import {rankDemoPack,makeDemoPackCsv} from './demoPackRanking';
@@ -64,10 +65,11 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  // Preserve previously selected/sent candidates even if genre filters later change.
  const metadataRanks=rankMetadataLabels(campaign.tracks,evidence);
  const metadataByName=new Map(metadataRanks.map(r=>[r.label,r]));
- const acousticRanks=rankAcousticLabels(campaign.tracks,refs);
+ const matchingRefs=refs.filter(r=>sourceCorroboration(r).status!=='imprint conflict');
+ const acousticRanks=rankAcousticLabels(campaign.tracks,matchingRefs);
  const acousticByName=new Map(acousticRanks.map(r=>[r.label,r]));
  const releaseRefs=mergeCatalogueReferences([...catalogueSeed,...catalogue]);
- const vibeByName=new Map(all.map(r=>{const per=campaign.tracks.flatMap((t,i)=>t.style.trim()?[evaluateVibe(r.entry.name,t,r.tracks[i]?.match===3?100:r.tracks[i]?.match===1?65:0,recommendRadarGenres(t.style,t.bpm),null,refs,releaseRefs)]:[]);return [r.entry.name,per.sort((a,b)=>Number(b.semanticReady)-Number(a.semanticReady)||Number(b.ready)-Number(a.ready)||b.priority-a.priority)[0]] as const;}));
+ const vibeByName=new Map(all.map(r=>{const per=campaign.tracks.flatMap((t,i)=>t.style.trim()?[evaluateVibe(r.entry.name,t,r.tracks[i]?.match===3?100:r.tracks[i]?.match===1?65:0,recommendRadarGenres(t.style,t.bpm),null,matchingRefs,releaseRefs)]:[]);return [r.entry.name,per.sort((a,b)=>Number(b.semanticReady)-Number(a.semanticReady)||Number(b.ready)-Number(a.ready)||b.priority-a.priority)[0]] as const;}));
  const visibleBase=sortContactRows([...all,...directory.filter(e=>!all.some(r=>r.entry.name===e.name)&&(records[e.name]||e.name===selected||!!filter&&e.name.toLowerCase().includes(filter.toLowerCase()))).map(entry=>({entry,coverage:0,direct:0,score:0,tracks:[]}))],sort==='acoustic'||sort==='catalogue'||sort==='priority'?'fit':sort).filter(r=>(!routeOnly||r.entry.route==='submission')&&(!filter||r.entry.name.toLowerCase().includes(filter.toLowerCase()))&&(stageFilter==='all'||(records[r.entry.name]?.stage??'research')===stageFilter));
  const closed=(e:DirectoryEntry)=>e.intakeStatus==='closed'||(evidence[e.name]??[]).some(r=>(r.source==='label-owned domain'||r.source==='label platform')&&r.signal==='possible closure');
  const priority=(e:DirectoryEntry)=>{const r=records[e.name];return closed(e)?-2:r?.sentAt?-1:r?.notes?.routeChecked&&validContact(r.notes)?3:e.route==='submission'?2:1;};

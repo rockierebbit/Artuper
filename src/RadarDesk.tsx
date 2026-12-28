@@ -1,3 +1,4 @@
+import {sourceCorroboration} from './labelSoundResearch';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {blankCampaign,campaignKey,type PitchCampaign,type PitchTrack} from './labelPitch';
 import {radarCatalog,type RadarLabel} from './radarCatalog';
@@ -62,12 +63,13 @@ export default function RadarDesk(){
  const recs=recommendRadarGenres(track.style,track.bpm);
  const categories=data.genres[trackId]??[];
  const labels=useMemo(()=>mergeRadarLabels(radarCatalog,data.labels),[data.labels]);
- const ranked=useMemo(()=>rankRadar(campaign.artist,campaign.tracks,labels,data.ledger,data.genres,refs,mergeCatalogueReferences([...catalogueSeed,...catalogue])),[campaign,labels,data.ledger,data.genres,refs,catalogue]);
+ const matchingRefs=useMemo(()=>refs.filter(r=>sourceCorroboration(r).status!=='imprint conflict'),[refs]);
+ const ranked=useMemo(()=>rankRadar(campaign.artist,campaign.tracks,labels,data.ledger,data.genres,matchingRefs,mergeCatalogueReferences([...catalogueSeed,...catalogue])),[campaign,labels,data.ledger,data.genres,matchingRefs,catalogue]);
  const selectedRow=selectedRecord?ranked.find(r=>r.key===selectedRecord.key)??null:null;
  const visible=ranked.filter(r=>(allTracks||r.track.title===track.title)&&(!filter||r.label.name.toLowerCase().includes(filter.toLowerCase())))
  .sort((a,b)=>sort==='fit'?b.fit-a.fit||b.priority-a.priority:sort==='reach'?(b.prestigeScore??b.reach??-1)-(a.prestigeScore??a.reach??-1)||b.fit-a.fit:Number(b.vibe.semanticReady)-Number(a.vibe.semanticReady)||Number(b.vibe.ready)-Number(a.vibe.ready)||b.priority-a.priority);
  const totals=creditSummary(data.ledger,data.budget);
- const validation=useMemo(()=>benchmarkVibe(refs),[refs]),calibration=creditPlanCalibration(validation);
+ const validation=useMemo(()=>benchmarkVibe(matchingRefs),[matchingRefs]),calibration=creditPlanCalibration(validation);
  const chosenStart=(row:RankRadar)=>{const saved=data.clips[nameKey(row.track.title)]??(row.track.radarClips?.length?{clips:row.track.radarClips,selected:0}:undefined);return saved?.manual??saved?.clips[saved.selected]?.start;};
  const clipScore=(row:RankRadar)=>{const saved=data.clips[nameKey(row.track.title)]??(row.track.radarClips?.length?{clips:row.track.radarClips,selected:0}:undefined);return saved?.manual===undefined?saved?.clips[saved.selected]?.score??0:0;};
  const eligible=ranked.filter(r=>chosenStart(r)!==undefined&&campaign.artist.trim()&&campaign.unreleased).sort((a,b)=>b.priority-a.priority||clipScore(b)-clipScore(a)||b.fit-a.fit);
