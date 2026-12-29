@@ -74,3 +74,10 @@ export function createPitch(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry){
 export function followUp(c:PitchCampaign,entry:DirectoryEntry,n:PitchNotes){
   return ['Hi '+(trim(n.recipient)||entry.name+' team')+',','','Just checking in on the demo'+(selectedTracks(c,n,entry).length===1?'':'s')+' I sent over. No worries if you haven’t had time to listen.','','Thanks again,',trim(c.artist)].join('\n');
 }
+
+/** One recipient per user action. No CC, BCC or background dispatch. */
+export function gmailDraft(notes:PitchNotes,subject:string,body:string){
+ if(!notes.routeChecked||notes.contactType!=='email'||!validContact(notes)||!subject.trim()||!body.trim()||/[\r\n]/.test(subject))return '';
+ const params=new URLSearchParams({view:'cm',fs:'1',to:notes.contactValue!,su:subject,body});
+ return 'https://mail.google.com/mail/?'+params.toString();
+}
