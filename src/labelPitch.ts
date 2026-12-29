@@ -6,7 +6,7 @@ import type {RadarClip} from './radarClip';
 export type PitchTrack={title:string;style:string;psyFocus?:'main'|'influence'|'exclude';confirmed:boolean;bpm?:number;link?:string;acoustic?:AcousticProfile;radarClips?:RadarClip[]};
 export type PitchCampaign={artist:string;bio:string;playlist:string;tracks:PitchTrack[];unreleased:boolean};
 export type PitchTone='direct'|'warm'|'brief';
-export type PitchNotes={recipient:string;reference:string;referenceUrl:string;observation:string;confirmed:boolean;personalLine:string;tone:PitchTone;selection:number[];routeChecked:boolean;exclusiveClear:boolean;contactType?:'email'|'form'|'instagram';contactValue?:string;contactSource?:string;routeCheckedAt?:string;followupAllowed?:boolean};
+export type PitchNotes={includePack?:boolean;recipient:string;reference:string;referenceUrl:string;observation:string;confirmed:boolean;personalLine:string;tone:PitchTone;selection:number[];routeChecked:boolean;exclusiveClear:boolean;contactType?:'email'|'form'|'instagram';contactValue?:string;contactSource?:string;routeCheckedAt?:string;followupAllowed?:boolean};
 export const campaignKey='artuper.label-desk.campaign.v1';
 export const notesKey='artuper.label-desk.notes.v1';
 export const blankCampaign=():PitchCampaign=>({artist:'',bio:'',playlist:'',tracks:[{title:'',style:'',confirmed:false}],unreleased:true});
@@ -44,6 +44,7 @@ export function pitchWarnings(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry)
   if(!rules.upload&&!rules.individual&&!safeWebUrl(c.playlist)&&tracks.some(t=>!safeWebUrl(t.link??'')))warnings.push('Add a valid listening link for the selected tracks.');
   if(!rules.upload&&!rules.individual&&tracks.length!==c.tracks.filter(t=>t.title.trim()).length&&tracks.some(t=>!safeWebUrl(t.link??'')))warnings.push('Subset selected: add individual listening links rather than linking the whole playlist.');
   if(n.reference.trim()&&(!n.confirmed||!safeWebUrl(n.referenceUrl)||!n.observation.trim()))warnings.push('A reference is only used when you verify its source and add your own concrete observation.');
+  if(n.includePack&&!rules.individual&&!rules.upload&&(!safeWebUrl(c.playlist)||!safeWebUrl(tracks[0]?.link??'')||c.tracks.length>rules.max||c.tracks.some(t=>!t.confirmed||!t.title.trim())||rules.exclusive||normalizeStyle(entry.name)==='oneirosrecords'))warnings.push('Check the lead link and playlist, or disable playlist sharing for restricted labels.');
   return warnings;
 }
 export function createPitch(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry){
@@ -66,9 +67,10 @@ export function createPitch(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry){
   if(entry.url.startsWith('https://traxroom.com/d/')){ /* file supplied directly */ }else if(rules.individual){
     const link=/no streaming links/i.test(entry.guidance)?'':safeWebUrl(tracks[0].link??'');
     if(link)body.push(link,'');
+  }else if(n.includePack&&!rules.upload&&tracks[0].link&&safeWebUrl(c.playlist)){body.push(trim(tracks[0].title)+' — '+safeWebUrl(tracks[0].link),'','The other demos are here if you’d like to hear more.',safeWebUrl(c.playlist),'');
   }else if(all&&safeWebUrl(c.playlist)&&normalizeStyle(entry.name)!=='oneirosrecords'){body.push(safeWebUrl(c.playlist),'');}
   else {const links=tracks.filter(t=>safeWebUrl(t.link??'')).map(t=>trim(t.title)+': '+safeWebUrl(t.link??''));if(links.length)body.push(...links,'');}
-  body.push(tracks.length===1?'If it feels at home on the label, I’d love to hear what you think.':'If one of them feels right for the label, I’d love to hear what you think.', '', 'Thanks,',artist);
+  body.push(tracks.length===1?'Would you consider it for '+entry.name+'?':'If one of them feels right for the label, I’d love to hear what you think.', '', 'Thanks,',artist);
   return {subject,body:body.join('\n')};
 }
 export function followUp(c:PitchCampaign,entry:DirectoryEntry,n:PitchNotes){
@@ -80,4 +82,11 @@ export function gmailDraft(notes:PitchNotes,subject:string,body:string){
  if(!notes.routeChecked||notes.contactType!=='email'||!validContact(notes)||!subject.trim()||!body.trim()||/[\r\n]/.test(subject))return '';
  const params=new URLSearchParams({view:'cm',fs:'1',to:notes.contactValue!,su:subject,body});
  return 'https://mail.google.com/mail/?'+params.toString();
+}
+
+export function singleMail(to:string,subject:string,body:string){
+ if(!/^[A-Z0-9._+%-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(to)||/[\r\n]/.test(subject)||!subject.trim()||!body.trim())throw Error('Check the recipient and subject.');
+ const encode=(text:string)=>btoa(Array.from(new TextEncoder().encode(text),v=>String.fromCharCode(v)).join(''));
+ const raw=encode(['To: '+to,'Subject: =?UTF-8?B?'+encode(subject)+'?=','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',encode(body).match(/.{1,76}/g)!.join('\r\n')].join('\r\n'));
+ return raw.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
