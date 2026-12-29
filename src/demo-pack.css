@@ -1,8 +1,8 @@
 .demo-pack .demo-pack-section{display:flex;flex-direction:column;gap:12px}
-.demo-pack .demo-pack-section+.demo-pack-section{margin-top:24px;padding-top:24px;border-top:1px solid #ffffff20}
+.demo-pack .demo-pack-section+.demo-pack-section{margin-top:24px;padding-top:24px;border-top:1px solid #2b2b2b20}
 .demo-pack .demo-pack-fields,.demo-pack .demo-pack-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
 .demo-pack .demo-pack-tracks{align-items:start}
-.demo-pack .demo-pack-status{min-height:2em;font-size:.86rem;color:var(--studio-text-muted,#adbbc9)}
+.demo-pack .demo-pack-status{min-height:2em;font-size:.86rem;color:var(--studio-text-muted,#444850)}
 .demo-pack .demo-pack-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
 .demo-pack .demo-pack-metrics dt{font-size:.77rem;opacity:.7}.demo-pack .demo-pack-metrics dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}
 .demo-pack .demo-pack-check{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:.87rem}
@@ -11,12 +11,12 @@
 .demo-pack .demo-pack-result{margin:0;overflow-wrap:anywhere}
 .demo-pack .demo-pack-result-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .demo-pack .demo-pack-result-head h3{margin:0}
-.demo-pack .demo-pack-result-head span{font-size:.8rem;color:var(--studio-accent,#9cdaff)}
+.demo-pack .demo-pack-result-head span{font-size:.8rem;color:var(--studio-accent,#3c4047)}
 .demo-pack .demo-pack-result ul{padding-left:20px;margin-block:8px}
 .demo-pack .demo-pack-links{display:flex;gap:16px;flex-wrap:wrap}
-.demo-pack .workspace-inline-actions button[aria-pressed=true]{border-color:var(--studio-accent,#9cdaff);color:var(--studio-accent,#9cdaff)}
+.demo-pack .workspace-inline-actions button[aria-pressed=true]{border-color:var(--studio-accent,#3c4047);color:var(--studio-accent,#3c4047)}
 .demo-pack textarea{width:100%;resize:vertical}
-.label-intelligence{border-top:1px solid rgba(128,128,128,.25);padding-top:.65rem;margin-top:.4rem}
+.label-intelligence{border-top:1px solid rgba(42,45,51,.25);padding-top:.65rem;margin-top:.4rem}
 .label-intelligence p{margin:.35rem 0;font-size:.88rem;line-height:1.55}
 .label-intelligence small,.label-intelligence-controls small{display:block;line-height:1.5;opacity:.85}
 .label-intelligence-controls{display:grid;gap:.45rem;margin:.75rem 0}

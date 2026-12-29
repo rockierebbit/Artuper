@@ -1,6 +1,6 @@
 .radar-desk .radar-genre-list,.radar-desk .radar-clip-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
 .radar-desk .radar-genre-list button{display:flex;flex-direction:column;text-align:left;gap:6px;min-height:84px}
-.radar-desk button[aria-pressed=true]{border-color:var(--studio-accent,#9cdaff);background:#8acbff24}
+.radar-desk button[aria-pressed=true]{border-color:var(--studio-accent,#3c4047);background:#40444b24}
 .radar-desk .radar-genre-list small{font-size:.77rem;line-height:1.45}
 .radar-desk .radar-ranking{display:grid;gap:8px}
 .radar-desk .radar-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
@@ -8,7 +8,7 @@
 .radar-desk .radar-row p{margin:3px 0}
 .radar-desk .radar-row small{display:block;margin-top:3px;overflow-wrap:anywhere}
 .radar-desk .radar-score{display:grid;min-width:120px;gap:4px;text-align:right;font-size:.8rem}
-.radar-desk .radar-score strong{font-size:1.7rem;color:var(--studio-accent,#9cdaff)}
+.radar-desk .radar-score strong{font-size:1.7rem;color:var(--studio-accent,#3c4047)}
 .radar-desk .radar-score button{margin-top:5px}
 .radar-desk .radar-query-links{display:flex;flex-wrap:wrap;gap:12px;padding:12px 0}
 .radar-desk audio{width:100%;margin:12px 0}

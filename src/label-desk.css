@@ -1,5 +1,5 @@
 .label-desk .desk-section{display:flex;flex-direction:column;gap:12px;padding:20px 0;scroll-margin-top:16px}
-.label-desk .desk-section+.desk-section{border-top:1px solid #ffffff20}
+.label-desk .desk-section+.desk-section{border-top:1px solid #2b2b2b20}
 .label-desk .desk-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .label-desk .desk-heading h2,.label-desk .desk-heading h3{margin:0}
 .label-desk .desk-fields,.label-desk .desk-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
@@ -7,24 +7,24 @@
 .label-desk .desk-check{display:flex;flex-direction:row;align-items:center;gap:9px;font-size:.88rem}
 .label-desk .desk-check input{width:auto;margin:0}
 .label-desk .desk-query-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px;max-height:360px;overflow:auto}
-.label-desk .desk-query-list>div{border:1px solid #ffffff20;border-radius:8px;padding:10px;overflow-wrap:anywhere}
+.label-desk .desk-query-list>div{border:1px solid #2b2b2b20;border-radius:8px;padding:10px;overflow-wrap:anywhere}
 .label-desk .desk-query-list a{font-size:.82rem}
 .label-desk .desk-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px}
-.label-desk .desk-stats span{background:#ffffff08;border:1px solid #ffffff15;padding:12px;border-radius:8px;font-size:.75rem}
+.label-desk .desk-stats span{background:#2b2b2b08;border:1px solid #2b2b2b15;padding:12px;border-radius:8px;font-size:.75rem}
 .label-desk .desk-stats strong{display:block;font-size:1.55rem}
 .label-desk .desk-shortlist{display:flex;flex-direction:column;gap:5px}
-.label-desk .desk-label-row{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;padding:12px;background:#ffffff05;border:1px solid #ffffff24;border-radius:8px}
+.label-desk .desk-label-row{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;padding:12px;background:#2b2b2b05;border:1px solid #2b2b2b24;border-radius:8px}
 .label-desk .desk-label-row span{display:grid;gap:4px;overflow-wrap:anywhere}
 .label-desk .desk-label-row span:last-child{text-align:right}
 .label-desk .desk-label-row small{font-size:.75rem;opacity:.82}
-.label-desk .desk-label-row.selected{border-color:var(--studio-accent,#9cdaff);background:#8acbff12}
+.label-desk .desk-label-row.selected{border-color:var(--studio-accent,#3c4047);background:#40444b12}
 .label-desk textarea{width:100%;resize:vertical;line-height:1.55}
-.label-desk .desk-warning{border:1px solid #ddaa4a88;background:#ddaa4a12;border-radius:9px;padding:12px;color:inherit}
+.label-desk .desk-warning{border:1px solid #63697488;background:#63697412;border-radius:9px;padding:12px;color:inherit}
 .label-desk .desk-warning ul{margin:.4em 0;padding-left:20px;font-size:.87rem}
-.label-desk fieldset{border:1px solid #ffffff20;padding:12px;border-radius:8px}
-.label-desk .desk-notice{position:sticky;bottom:12px;padding:12px;border:1px solid #8acbff77;background:#182a3a;border-radius:8px;color:#fff;cursor:pointer}
+.label-desk fieldset{border:1px solid #2b2b2b20;padding:12px;border-radius:8px}
+.label-desk .desk-notice{position:sticky;bottom:12px;padding:12px;border:1px solid #40444b77;background:#f8f8f9;border-radius:8px;color:#2b2b2b;cursor:pointer}
 .label-desk .live-research{display:flex;flex-direction:column;gap:12px}
-.label-desk .live-research progress{width:100%;height:8px;accent-color:var(--studio-accent,#9cdaff)}
+.label-desk .live-research progress{width:100%;height:8px;accent-color:var(--studio-accent,#3c4047)}
 .label-desk .live-research .desk-query-list button{display:inline-block;margin-left:6px;padding:4px 8px;font-size:.75rem}
 .label-desk .live-research .desk-query-list p{margin:4px 0}
 .label-desk .desk-section details>.studio-item-card{margin-top:10px;overflow-wrap:anywhere}

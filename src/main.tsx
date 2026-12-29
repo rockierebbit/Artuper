@@ -13,6 +13,8 @@ import useReleaseWorkspace from './useReleaseWorkspace';
 import DemoPack from './DemoPack';
 import ReleaseJourney, {PromotionDirection, hashForStep, journeyPath, stepFromHash, type JourneyStep} from './ReleaseJourney';
 import React,{useState} from 'react';
+import Guide from './Guide';
+const guideRoute=(hash:string)=>hash===''||hash==='#'||hash==='#start';
 const LabelDesk=React.lazy(()=>import('./LabelDesk'));
 const DJDesk=React.lazy(()=>import('./DJDesk'));
 const ReplyCenter=React.lazy(()=>import('./ReplyCenter'));
@@ -686,6 +688,7 @@ function App() {
   const [videoPlan, setVideoPlan] = useState<{revision: number; value: CreativeSelection} | null>(null);
   const [requestedStep, setRequestedStep] = useState(() => stepFromHash(location.hash));
   const [demoMode,setDemoMode]=useState(location.hash==='#demo-pack');
+  const [guideMode,setGuideMode]=useState(guideRoute(location.hash));
   const [deskHash,setDeskHash]=useState(deskRoute(location.hash));
   const [guestCategory, setGuestCategory] = useState<OutreachKind>('Label');
   const [showProfileEditor, setShowProfileEditor] = useState(location.hash === '#confirmed-track-profile');
@@ -705,6 +708,7 @@ function App() {
   React.useEffect(() => {
     function restoreStep() {
       const hash = location.hash;
+      setGuideMode(guideRoute(hash));
       setDemoMode(hash==='#demo-pack');
       setDeskHash(deskRoute(hash));
       if(deskRoute(hash))window.scrollTo(0,0);
@@ -744,7 +748,7 @@ function App() {
     {clipTime && <div className="workflow-stat"><dt>Clip</dt><dd>{clipTime}</dd></div>}
   </dl>;
 
-  return <><div hidden={demoMode||!!deskHash}><ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
+  return <>{guideMode?<Guide classify={classifyMusic}/>:<nav className="tools-bar"><a href="#start">Back to the guide</a></nav>}<div hidden={guideMode||demoMode||!!deskHash}><ReleaseJourney step={step} path={path} hasTrack={track !== null} hasClip={selectedClip !== null}
     busy={busy} title={title} completed={{project: project !== null, track: selectedClip !== null, direction: Boolean(direction), campaign: draft && canDraft}}
     onStep={go} demoAction={<><a className="workspace-button-primary" href="#label-desk">Label Desk</a><a className="workspace-button-secondary" href="#dj-desk">DJ Desk</a><a className="workspace-button-secondary" href="#reply-center">Reply Center</a><a className="workspace-button-secondary" href="#labelradar">LabelRadar Desk</a><button type="button" className="workspace-button-secondary" onClick={()=>{history.pushState(null,'','#demo-pack');setDemoMode(true);window.scrollTo(0,0)}}>Demo Pack (3 tracks)</button></>} saveAction={track && step !== 'project' && <>
       <button type="button" className="workspace-button-secondary" disabled={!dirty || busy} onClick={() => void save()}>{dirty ? 'Save release' : 'Release saved'}</button>
