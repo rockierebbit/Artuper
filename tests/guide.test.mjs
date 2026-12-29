@@ -16,7 +16,7 @@ test('every guided message names the artist and lead track and only uses supplie
   assert(d.body.includes('KAZAYSKY')&&d.body.includes('One'),entry.name);
   assert((d.body.match(/https?:\/\/\S+/g)??[]).every(u=>u.startsWith('https://soundcloud.com/a/')),entry.name);
   assert.equal(new Set(d.body.match(/https?:\/\/\S+/g)??[]).size,(d.body.match(/https?:\/\/\S+/g)??[]).length,entry.name);
-  if(m.labelRules(entry).individual)assert(!d.body.includes('two/s-2'),entry.name);
+  if(m.oneAtATime(entry))assert(!d.body.includes('two/s-2'),entry.name);
   assert(m.openTarget(base,entry,d.subject,d.body).url.startsWith('https://'),entry.name);
  }
 });
@@ -25,4 +25,21 @@ test('missing and malformed links are explained in plain words',()=>{
  assert.equal(m.linkProblem(base,syko),'');
  assert.match(m.linkProblem({...base,lead:2},syko),/Three/);
  assert.match(m.linkProblem({...base,tracks:[track('One','soundcloud')]},syko),/https/);
+});
+
+test('several tracks are pitched together where allowed and one at a time where required',()=>{
+ const state={...base,playlist:'https://soundcloud.com/a/sets/pack/s-9'},rows=m.guideLabels(state);
+ const by=n=>rows.find(r=>r.entry.name===n).entry;
+ const syko=m.guideMessage(state,by('Syko Records')).body;
+ assert.match(syko,/three finished, unreleased tracks/);assert(syko.includes('sets/pack')&&syko.includes('one/s-1'));
+ for(const {entry} of rows.filter(r=>m.oneAtATime(r.entry))){
+  const body=m.guideMessage(state,entry).body;
+  assert(!body.includes('sets/pack')&&!body.includes('two/s-2'),entry.name);assert.match(body,/two more finished tracks/);
+  assert.deepEqual(m.trackOrder(state,entry),[0]);
+ }
+ assert(m.oneAtATime(by('OBSCUUR')));
+ const oneiros=m.guideMessage(state,by('Oneiros Records')).body;assert(oneiros.includes('one/s-1')&&oneiros.includes('two/s-2'));
+ assert.match(m.linkProblem({...state,playlist:'mój set'},[by('Syko Records')]),/playlist/);
+ const noExtra={...base,tracks:[base.tracks[0],track('Two'),track('Three')]};
+ assert.match(m.guideMessage(noExtra,by('Syko Records')).body,/two more finished tracks/);
 });

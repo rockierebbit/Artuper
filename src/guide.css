@@ -88,3 +88,5 @@
   .guide-actions .guide-primary{flex:1 1 100%}
 }
 @media(prefers-reduced-motion:reduce){.guide *{transition:none!important}}
+.guide-playlist{margin-top:30px;padding-top:26px;border-top:1px solid var(--line)}
+.guide-playlist small{display:block;margin-top:8px;color:var(--mid);font-size:15px;font-weight:400}

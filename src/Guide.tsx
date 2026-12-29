@@ -67,7 +67,7 @@ export default function Guide({classify}:Props){
   }
   function remove(index:number){
     setFiles(f=>f.length===tracks.length?f.filter((_,i)=>i!==index):f);
-    setState(s=>({...s,tracks:s.tracks.filter((_,i)=>i!==index),lead:0,drafts:{}}));
+    setState(s=>({...s,tracks:s.tracks.filter((_,i)=>i!==index),lead:0,playlist:'',drafts:{}}));
   }
   const toggleStyle=(name:string)=>set({styles:styles.includes(name)?styles.filter(s=>s!==name):[...styles,name].slice(0,3),chosen:[],drafts:{}});
   const toggleLabel=(name:string)=>set({chosen:chosen.includes(name)?chosen.filter(n=>n!==name):[...chosen,name]});
@@ -100,7 +100,7 @@ export default function Guide({classify}:Props){
     'Add one to three finished, unreleased tracks. They stay on your computer.',
     'Pick up to three. Artuper uses this to find labels that release the same thing.',
     'These labels list your styles and have a way to send demos. Start with three to six.',
-    'Upload to SoundCloud, set the track to private, then paste the share link here.',
+    tracks.length>1?'Upload to SoundCloud as private, then paste the share link for each track.':'Upload to SoundCloud, set the track to private, then paste the share link here.',
     finished?(sentRows.length?'Replies often take weeks. You will find every demo you sent here.':'Choose more labels to carry on.'):queue.length>1?queue.length+' labels to go. One at a time.':'Last one.',
   ];
 
@@ -146,6 +146,7 @@ export default function Guide({classify}:Props){
           <label className="guide-field">{t.title}<input type="url" inputMode="url" placeholder="https://soundcloud.com/…" value={t.link} onChange={e=>set({tracks:tracks.map((x,k)=>k===i?{...x,link:e.target.value}:x),drafts:{}})}/></label>
           {tracks.length>1&&<label className="guide-radio"><input type="radio" name="lead" checked={state.lead===i} onChange={()=>set({lead:i,drafts:{}})}/>Labels hear this one first</label>}
         </li>)}</ul>}
+        {step===3&&tracks.length>1&&<label className="guide-field guide-playlist">All {tracks.length===2?'two':'three'} in one playlist (optional)<input type="url" inputMode="url" placeholder="https://soundcloud.com/…/sets/…" value={state.playlist} onChange={e=>set({playlist:e.target.value,drafts:{}})}/><small>Labels that accept several tracks get this link too. Labels that want one at a time get your first track, and a line saying you have more.</small></label>}
 
         {step===4&&active&&target&&<ol className="guide-send">
           <li><h2>Check how they take demos</h2><p>{active.entry.guidance}</p>{labelProfile(active.entry)?.caution&&<p>{labelProfile(active.entry)!.caution}</p>}{labelRules(active.entry).exclusive&&<p>This label wants exclusive demos. Don’t send the same track anywhere else while you wait.</p>}<a href={active.entry.url} target="_blank" rel="noopener noreferrer">Read it on their site</a></li>

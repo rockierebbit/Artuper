@@ -5,8 +5,8 @@ import {blankNotes,createPitch,gmailDraft,labelRules,type PitchCampaign,type Pit
 import type {DirectoryEntry} from './outreachDirectory';
 
 export type GuideTrack={title:string;bpm?:number;waveform:number[];duration:number;link:string};
-export type GuideState={artist:string;tracks:GuideTrack[];lead:number;styles:string[];chosen:string[];drafts:Record<string,string>;sent:Record<string,string>;step:number};
-export const blankGuide=():GuideState=>({artist:'',tracks:[],lead:0,styles:[],chosen:[],drafts:{},sent:{},step:0});
+export type GuideState={artist:string;tracks:GuideTrack[];lead:number;playlist:string;styles:string[];chosen:string[];drafts:Record<string,string>;sent:Record<string,string>;step:number};
+export const blankGuide=():GuideState=>({artist:'',tracks:[],lead:0,playlist:'',styles:[],chosen:[],drafts:{},sent:{},step:0});
 export const guideKey='artuper.guide.v1';
 export const steps=['Tracks','Sound','Labels','Links','Send'];
 export const styleGroups:[string,string[]][]=[
@@ -34,17 +34,23 @@ export function guideLabels(state:GuideState):PackResult[]{
 const list=(v:string[])=>v.length>1?v.slice(0,-1).join(', ')+' and '+v.at(-1):v[0]??'';
 export const reason=(row:PackResult)=>'Lists '+list(row.styles.map(s=>s.toLowerCase()))+(row.relatedStyles.length?', and is close to '+list(row.relatedStyles.map(s=>s.toLowerCase())):'')+'.';
 
-/** Tracks this label should receive: the lead alone, or more only where it asks for more. */
+const inOrder=(state:GuideState)=>[state.lead,...state.tracks.map((_,i)=>i).filter(i=>i!==state.lead)];
+/** Some labels take one track per form. They get the lead track and a line saying there are more. */
+export const oneAtATime=(entry:DirectoryEntry)=>labelRules(entry).individual||/one form per track/i.test(entry.guidance);
+/** Tracks sent to this label, lead first. Extra tracks are included once there is a way to hear them. */
 export function trackOrder(state:GuideState,entry:DirectoryEntry){
-  const order=[state.lead,...state.tracks.map((_,i)=>i).filter(i=>i!==state.lead)];
-  return order.slice(0,labelRules(entry).min);
+  const rules=labelRules(entry),order=inOrder(state);
+  if(oneAtATime(entry))return order.slice(0,1);
+  const wholePlaylist=!!safeWebUrl(state.playlist)&&state.tracks.length<=rules.max;
+  return order.slice(0,rules.max).filter((i,at)=>at<rules.min||wholePlaylist||!!safeWebUrl(state.tracks[i].link));
 }
 export function linkProblem(state:GuideState,entries:DirectoryEntry[]){
   const bad=state.tracks.find(t=>t.link.trim()&&!safeWebUrl(t.link));
   if(bad)return 'The link for '+bad.title+' is not a full web address. Paste it starting with https://';
+  if(state.playlist.trim()&&!safeWebUrl(state.playlist))return 'The playlist link is not a full web address. Paste it starting with https://';
   for(const entry of entries){
     if(labelRules(entry).upload)continue;
-    const missing=trackOrder(state,entry).find(i=>!safeWebUrl(state.tracks[i].link));
+    const missing=inOrder(state).slice(0,labelRules(entry).min).find(i=>!safeWebUrl(state.tracks[i].link));
     if(missing!==undefined)return 'Add a link for '+state.tracks[missing].title+'. '+entry.name+' needs it.';
   }
   return '';
@@ -59,12 +65,28 @@ export function guideNotes(state:GuideState,entry:DirectoryEntry,checked:boolean
 }
 export function guideMessage(state:GuideState,entry:DirectoryEntry){
   const campaign:PitchCampaign={artist:state.artist,bio:'',playlist:'',unreleased:true,tracks:state.tracks.map(t=>({title:t.title,style:state.styles.join(' / '),confirmed:true,bpm:t.bpm,link:t.link}))};
-  const notes=guideNotes(state,entry,true),draft=createPitch(campaign,notes,entry),rules=labelRules(entry);
-  const extra=rules.individual?[]:state.tracks.filter((t,i)=>!notes.selection.includes(i)&&safeWebUrl(t.link));
-  if(!extra.length)return draft;
-  const more='If you like it, here '+(extra.length===1?'is one more':'are '+extra.length+' more')+':\n'+extra.map(t=>t.title+': '+safeWebUrl(t.link)).join('\n')+'\n\n';
-  const at=draft.body.lastIndexOf('If ');
-  return {...draft,body:draft.body.slice(0,at)+more+draft.body.slice(at)};
+  const notes=guideNotes(state,entry,true),order=notes.selection;
+  const words=['no','one','two','three'],total=state.tracks.length;
+  if(order.length===1){
+    const draft=createPitch(campaign,notes,entry);
+    if(total===1)return draft;
+    const more='I have '+words[total-1]+' more finished '+(total===2?'track':'tracks')+' in the same style, if you’d like to hear '+(total===2?'it':'them')+'.\n\n';
+    const at=draft.body.lastIndexOf('If it feels');
+    return {...draft,body:draft.body.slice(0,at)+more+draft.body.slice(at)};
+  }
+  const count=words[order.length],[lead,...rest]=order.map(i=>state.tracks[i]);
+  const playlist=order.length===total?safeWebUrl(state.playlist):'';
+  const separate=!playlist||labelRules(entry).min>1;
+  const styles=list(state.styles.map(x=>x.toLowerCase()));
+  const shared=entry.exactStyles.find(v=>state.styles.some(x=>x.toLowerCase()===v.toLowerCase()));
+  const body=['Hi '+entry.name+' team,','','I’m '+state.artist.trim()+'. I have '+count+' finished, unreleased tracks I’d love you to hear.',
+    state.styles.length>1?'They blend '+styles+'.':'I’d describe them as '+styles+'.',
+    ...(shared?['Given the '+shared.toLowerCase()+' side of your catalogue, I wondered if one of them might be a fit.']:[]),'',
+    'Start with “'+lead.title+'”'+(safeWebUrl(lead.link)?': '+safeWebUrl(lead.link):''),
+    ...(separate?rest.filter(t=>safeWebUrl(t.link)).map(t=>t.title+': '+safeWebUrl(t.link)):[]),
+    ...(playlist?['All '+count+' in one playlist: '+playlist]:[]),'',
+    'If one of them feels right for the label, I’d love to hear what you think.','','Thanks,',state.artist.trim()].join('\n');
+  return {subject:state.artist.trim()+' – '+order.length+' unreleased tracks',body};
 }
 export function openTarget(state:GuideState,entry:DirectoryEntry,subject:string,body:string){
   const to=destination(entry);
