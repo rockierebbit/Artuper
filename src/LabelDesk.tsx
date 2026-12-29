@@ -1,3 +1,5 @@
+import {rankContextualLabels} from './contextualVibe';
+import {labelKey,creditedArtists} from './acousticMatch';
 import {sourceCorroboration} from './labelSoundResearch';
 import {useEffect,useMemo,useState} from 'react';
 import {findOutreach,type DirectoryEntry} from './outreachDirectory';
@@ -65,7 +67,14 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  // Preserve previously selected/sent candidates even if genre filters later change.
  const metadataRanks=rankMetadataLabels(campaign.tracks,evidence);
  const metadataByName=new Map(metadataRanks.map(r=>[r.label,r]));
- const matchingRefs=refs.filter(r=>sourceCorroboration(r).status!=='imprint conflict');
+ const matchingRefs=useMemo(()=>refs.filter(r=>sourceCorroboration(r).status!=='imprint conflict'),[refs]);
+ const [recentAudio,setRecentAudio]=useState(false);
+ const comparisons=useMemo(()=>campaign.tracks.map(track=>{
+   if(!track.acoustic?.semantic||!track.confirmed)return [];
+   const artist=new Set(creditedArtists({artist:campaign.artist,title:track.title}));
+   const pool=matchingRefs.filter(r=>!creditedArtists(r).some(a=>artist.has(a)));
+   return rankContextualLabels(track.acoustic,pool,Date.now(),recentAudio).filter(row=>row.rank!==null);
+ }),[campaign.tracks,campaign.artist,matchingRefs,recentAudio]);
  const acousticRanks=rankAcousticLabels(campaign.tracks,matchingRefs);
  const acousticByName=new Map(acousticRanks.map(r=>[r.label,r]));
  const releaseRefs=mergeCatalogueReferences([...catalogueSeed,...catalogue]);
@@ -102,22 +111,45 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
    <section className="desk-section" aria-label="A&R review">
     <h2>One demo at a time</h2>
     <p>Confirm each track’s styles below. These suggestions use your tags and catalogue evidence when available. Listed routes still need a live check. Nothing is sent here.</p>
+    <label className="desk-check"><input type="checkbox" checked={recentAudio} onChange={e=>setRecentAudio(e.target.checked)}/> Limit CLAP comparisons to dated references with source links from the last two years</label>
     <div className="desk-tracks">{campaign.tracks.map((track,index)=>{
+      const audio=comparisons[index];
+      const byLabel=new Map(audio.map(r=>[labelKey(r.label),r]));
+      const routeByName=new Map(directory.map(e=>[labelKey(e.name),e]));
+      const audioRank=(name:string)=>byLabel.get(labelKey(name))?.rank??Infinity;
       const matches=ranked.filter(r=>r.tracks[index]?.match);
       const routes=matches.filter(r=>r.entry.route==='submission'&&!closed(r.entry)&&!records[r.entry.name]?.sentAt&&['research','ready'].includes(records[r.entry.name]?.stage??'research')&&labelRules(r.entry).min<=1)
         .map(r=>({entry:r.entry,hit:r.tracks[index],fit:evaluateVibe(r.entry.name,track,r.tracks[index].match===3?100:65,recommendRadarGenres(track.style,track.bpm),null,matchingRefs,releaseRefs)}))
-        .sort((a,b)=>b.hit.match-a.hit.match||Number(b.fit.semanticReady)-Number(a.fit.semanticReady)||b.fit.priority-a.fit.priority);
+        .sort((a,b)=>b.hit.match-a.hit.match||audioRank(a.entry.name)-audioRank(b.entry.name)||Number(b.fit.semanticReady)-Number(a.fit.semanticReady)||b.fit.priority-a.fit.priority);
       return <article className="studio-item-card" key={index}>
         <h3>{track.title.trim()||'Track '+(index+1)}</h3>
         <p>{track.style||'Add styles below'}</p>
         {!track.confirmed||!track.title.trim()||!track.style.trim()?<small>Check title and confirm styles to start.</small>:<>
+          <h4>Closest catalogues · CLAP</h4>
+          {!track.acoustic?.semantic?<p>Analyse this demo with CLAP in Compare actual audio below.</p>:!audio.length?<p>Insufficient references. Use at least three eligible recordings overall and two independent artist groups per ranked label. Check the date filter.</p>:<>
+           <small>{audio.length} ranked catalogues · Similarity only. A high rank does not predict acceptance. Direct style matches come first in the submission list.</small>
+           {audio.slice(0,5).map(row=>{
+             const e=routeByName.get(labelKey(row.label));
+             const available=routes.some(r=>labelKey(r.entry.name)===labelKey(row.label));
+             const status=e&&closed(e)?'On hold':e&&records[e.name]?.sentAt?'Already contacted':available?'Listed below':e?.route==='submission'?'Check style and submission rules':'Research only';
+             return <details key={row.label}>
+               <summary>#{row.rank} {row.label} · {status}</summary>
+               <p>{row.references} recordings · {row.artists} independent artist groups · {row.recentArtists} with recent sources</p>
+               <p>Raw CLAP rank #{row.rawRank} · After catalogue centering #{row.rank}</p>
+               {Math.abs((row.rawRank??0)-(row.rank??0))>=4&&<small>Rank changes substantially with the comparison method. Listen before shortlisting.</small>}
+               <ul>{row.nearest.map(({reference:r})=><li key={r.id}>{link(r.url,[r.artist,r.title].filter(Boolean).join(' — '))??[r.artist,r.title].filter(Boolean).join(' — ')} {r.released}</li>)}</ul>
+               {e&&link(e.url,'Review source')}
+             </details>
+           })}
+          </>}
+          <h4>Submission routes</h4>
           <small>{routes.length} listed routes · {matches.filter(r=>closed(r.entry)).length} on hold</small>
           {routes.map(({entry:e,hit,fit},position)=>{
             const saved=records[e.name];
             const existing=!!(saved?.body||saved?.subject||saved?.notes.selection.length);
-            if(position>=4)return <details key={e.name}><summary>{e.name} · {hit.tag}</summary><p>{e.guidance}</p>{link(e.url,"Check instructions")} <button type="button" onClick={()=>select(e.name)}>Review label</button></details>;return <div key={e.name} className="studio-item-card">
+            if(position>=4)return <details key={e.name}><summary>{e.name} · {hit.tag} {byLabel.has(labelKey(e.name))&&'· CLAP #'+audioRank(e.name)}</summary><p>{e.guidance}</p>{link(e.url,"Check instructions")} <button type="button" onClick={()=>select(e.name)}>Review label</button></details>;return <div key={e.name} className="studio-item-card">
              <strong>{e.name}</strong>
-             <p>{hit.match===3?'Direct':'Adjacent'} · {hit.tag} · {fit.semanticReady?'Audio evidence':'Limited audio evidence'}</p>
+             <p>{hit.match===3?'Direct':'Adjacent'} · {hit.tag} · {byLabel.has(labelKey(e.name))?'CLAP #'+audioRank(e.name):'No independent CLAP rank'}</p>
              <small>{e.guidance} {e.checkedAt&&'Checked '+e.checkedAt}</small>
              <div className="workspace-inline-actions">{link(e.url,'Check instructions')}
              <button type="button" className="workspace-button-secondary" onClick={()=>{
