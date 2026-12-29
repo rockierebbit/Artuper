@@ -1,3 +1,4 @@
+import {complete} from './labelModels';
 import {useEffect,useRef,useState} from 'react';
 import {referenceKey,type AcousticReference} from './acousticMatch';
 import {catalogueSeed,readCatalogueReferences,mergeCatalogueReferences} from './catalogueVibe';
@@ -35,7 +36,7 @@ export default function LibraryScannerPanel({refs,setRefs,labels}:{refs:Acoustic
   try{for(const r of batch){
     if(controller.signal.aborted)break;
     const existing=local.find(v=>referenceIdentity(v.label,v.artist??'',v.title)===referenceIdentity(r.label,r.artist,r.title));
-    if(existing&&(!useAI||existing.profile.semantic)){change(r.id,{status:'skipped',note:'Already in local reference library'});continue;}
+    if(existing&&(!useAI||existing.profile.semantic&&complete(existing.profile))){change(r.id,{status:'skipped',note:'Already in local reference library'});continue;}
     const validUrl=r.url.trim();if(validUrl&&!/^https:\/\//i.test(validUrl)){failed++;change(r.id,{status:'error',note:'Release source must be an HTTPS URL.'});continue;}
     try{
      const result=await analyzeVibeFile(r.file,{useAI,signal:controller.signal,progress:message=>setNotice((done+failed+1)+'/'+batch.length+' · '+r.title+' · '+message)});
