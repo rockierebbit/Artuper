@@ -70,8 +70,8 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const acousticByName=new Map(acousticRanks.map(r=>[r.label,r]));
  const releaseRefs=mergeCatalogueReferences([...catalogueSeed,...catalogue]);
  const vibeByName=new Map(all.map(r=>{const per=campaign.tracks.flatMap((t,i)=>t.style.trim()?[evaluateVibe(r.entry.name,t,r.tracks[i]?.match===3?100:r.tracks[i]?.match===1?65:0,recommendRadarGenres(t.style,t.bpm),null,matchingRefs,releaseRefs)]:[]);return [r.entry.name,per.sort((a,b)=>Number(b.semanticReady)-Number(a.semanticReady)||Number(b.ready)-Number(a.ready)||b.priority-a.priority)[0]] as const;}));
- const visibleBase=sortContactRows([...all,...directory.filter(e=>!all.some(r=>r.entry.name===e.name)&&(records[e.name]||e.name===selected||!!filter&&e.name.toLowerCase().includes(filter.toLowerCase()))).map(entry=>({entry,coverage:0,direct:0,score:0,tracks:[]}))],sort==='acoustic'||sort==='catalogue'||sort==='priority'?'fit':sort).filter(r=>(!routeOnly||r.entry.route==='submission')&&(!filter||r.entry.name.toLowerCase().includes(filter.toLowerCase()))&&(stageFilter==='all'||(records[r.entry.name]?.stage??'research')===stageFilter));
  const closed=(e:DirectoryEntry)=>e.intakeStatus==='closed'||(evidence[e.name]??[]).some(r=>(r.source==='label-owned domain'||r.source==='label platform')&&r.signal==='possible closure');
+ const visibleBase=sortContactRows([...all,...directory.filter(e=>!all.some(r=>r.entry.name===e.name)&&(records[e.name]||e.name===selected||!!filter&&e.name.toLowerCase().includes(filter.toLowerCase()))).map(entry=>({entry,coverage:0,direct:0,score:0,tracks:[]}))],sort==='acoustic'||sort==='catalogue'||sort==='priority'?'fit':sort).filter(r=>(!routeOnly||(r.entry.route==='submission'&&!closed(r.entry)))&&(!filter||r.entry.name.toLowerCase().includes(filter.toLowerCase()))&&(stageFilter==='all'||(records[r.entry.name]?.stage??'research')===stageFilter));
  const priority=(e:DirectoryEntry)=>{const r=records[e.name];return closed(e)?-2:r?.sentAt?-1:r?.notes?.routeChecked&&validContact(r.notes)?3:e.route==='submission'?2:1;};
  const visible=sort==='priority'?[...visibleBase].sort((a,b)=>priority(b.entry)<0||priority(a.entry)<0?priority(b.entry)-priority(a.entry):Number(vibeByName.get(b.entry.name)?.semanticReady??false)-Number(vibeByName.get(a.entry.name)?.semanticReady??false)||Number(vibeByName.get(b.entry.name)?.ready??false)-Number(vibeByName.get(a.entry.name)?.ready??false)||(vibeByName.get(b.entry.name)?.priority??0)-(vibeByName.get(a.entry.name)?.priority??0)||priority(b.entry)-priority(a.entry)||b.score-a.score):sort==='catalogue'?[...visibleBase].sort((a,b)=>(metadataByName.get(b.entry.name)?.score??-1)-(metadataByName.get(a.entry.name)?.score??-1)):sort==='acoustic'?[...visibleBase].sort((a,b)=>(acousticByName.get(b.entry.name)?.score??-1)-(acousticByName.get(a.entry.name)?.score??-1)):visibleBase;
  const entry=directory.find(e=>e.name===selected);
@@ -99,6 +99,38 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
   <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Label Desk</span><a className="workspace-button-secondary" href="#dj-desk">DJ Desk</a><a className="workspace-button-secondary" href="#reply-center">Reply Center</a><a className="workspace-button-secondary" href="#labelradar">LabelRadar Desk</a><button className="workspace-button-secondary" onClick={onBack}>Release studio</button></header>
   <article className="workflow-card">
    <div className="workflow-heading"><h1>Find the right label.</h1><p className="workflow-question">Research, personalise and track every demo submission.</p><p>Start with your listening links, or bring in your analysed Demo Pack. No audio upload required. Nothing is sent automatically.</p></div>
+   <section className="desk-section" aria-label="A&R review">
+    <h2>One demo at a time</h2>
+    <p>Confirm each track’s styles below. These suggestions use your tags and catalogue evidence when available. Listed routes still need a live check. Nothing is sent here.</p>
+    <div className="desk-tracks">{campaign.tracks.map((track,index)=>{
+      const matches=ranked.filter(r=>r.tracks[index]?.match);
+      const routes=matches.filter(r=>r.entry.route==='submission'&&!closed(r.entry)&&!records[r.entry.name]?.sentAt&&['research','ready'].includes(records[r.entry.name]?.stage??'research')&&labelRules(r.entry).min<=1)
+        .map(r=>({entry:r.entry,hit:r.tracks[index],fit:evaluateVibe(r.entry.name,track,r.tracks[index].match===3?100:65,recommendRadarGenres(track.style,track.bpm),null,matchingRefs,releaseRefs)}))
+        .sort((a,b)=>b.hit.match-a.hit.match||Number(b.fit.semanticReady)-Number(a.fit.semanticReady)||b.fit.priority-a.fit.priority);
+      return <article className="studio-item-card" key={index}>
+        <h3>{track.title.trim()||'Track '+(index+1)}</h3>
+        <p>{track.style||'Add styles below'}</p>
+        {!track.confirmed||!track.title.trim()||!track.style.trim()?<small>Check title and confirm styles to start.</small>:<>
+          <small>{routes.length} listed routes · {matches.filter(r=>closed(r.entry)).length} on hold</small>
+          {routes.map(({entry:e,hit,fit},position)=>{
+            const saved=records[e.name];
+            const existing=!!(saved?.body||saved?.subject||saved?.notes.selection.length);
+            if(position>=4)return <details key={e.name}><summary>{e.name} · {hit.tag}</summary><p>{e.guidance}</p>{link(e.url,"Check instructions")} <button type="button" onClick={()=>select(e.name)}>Review label</button></details>;return <div key={e.name} className="studio-item-card">
+             <strong>{e.name}</strong>
+             <p>{hit.match===3?'Direct':'Adjacent'} · {hit.tag} · {fit.semanticReady?'Audio evidence':'Limited audio evidence'}</p>
+             <small>{e.guidance} {e.checkedAt&&'Checked '+e.checkedAt}</small>
+             <div className="workspace-inline-actions">{link(e.url,'Check instructions')}
+             <button type="button" className="workspace-button-secondary" onClick={()=>{
+               if(!existing)setRecords(prev=>{const row=prev[e.name]??emptyRow();return {...prev,[e.name]:{...row,notes:{...row.notes,selection:[index]}}}});
+               select(e.name);
+             }}>{existing?'Review existing pitch':'Prepare this track'}</button></div>
+            </div>;
+          })}
+          {!routes.length&&<p>No listed single-demo route. Review the research list below.</p>}
+        </>}
+      </article>
+    })}</div>
+   </section>
    <div className="workflow-content">
     <section className="desk-section"><div className="desk-heading"><h2>Your demos</h2><a href="#demo-pack">Analyse three audio files</a></div>
       <div className="desk-fields"><label>Artist<input value={campaign.artist} onChange={e=>patch({artist:e.target.value})} placeholder="Your artist name"/></label><label>Private playlist URL<input type="url" value={campaign.playlist} onChange={e=>patch({playlist:e.target.value})} placeholder="SoundCloud private listening link"/></label></div>
