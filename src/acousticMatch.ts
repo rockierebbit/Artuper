@@ -3,7 +3,7 @@ import type {AudioTexture} from './audioTexture';
 import {semanticComparison,scoreSemanticHook,type SemanticProfile} from './semanticAudio';
 import type {RadarClip} from './radarClip';
 import {normalizeStyle} from './styleMatching';
-export type AcousticProfile={version:1;bpm:number|null;tempoReliable:boolean;tempoAlternatives?:number[];bands:number[];dynamicRange:number;contrast:number;duration:number;active:boolean;texture?:AudioTexture;semantic?:SemanticProfile};
+export type AcousticProfile={localV1?:import('./labelModels').Extras;version:1;bpm:number|null;tempoReliable:boolean;tempoAlternatives?:number[];bands:number[];dynamicRange:number;contrast:number;duration:number;active:boolean;texture?:AudioTexture;semantic?:SemanticProfile};
 export type AcousticReference={id:string;label:string;title:string;url:string;profile:AcousticProfile;artist?:string;released?:string};
 export const referenceKey='artuper.acoustic-references.v1';
 export function makeAcousticProfile(r:AudioReport):AcousticProfile{
