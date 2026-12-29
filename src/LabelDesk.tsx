@@ -1,3 +1,5 @@
+import {compareModels,files,modelFiles} from './labelModels';
+import {labelKey,creditedArtists} from './acousticMatch';
 import {sourceCorroboration} from './labelSoundResearch';
 import {useEffect,useMemo,useState} from 'react';
 import {findOutreach,type DirectoryEntry} from './outreachDirectory';
@@ -7,7 +9,7 @@ import LabelIntelligence from './LabelProfileCard';
 import PrivateLabelResearch from './PrivateLabelResearch';
 import {loadResearch,researchSearch,safeWebUrl} from './labelResearch';
 import {buildResearchQueries,researchBrief} from './labelRadarResearch';
-import {blankCampaign,blankNotes,campaignKey,notesKey,createPitch,pitchWarnings,labelRules,validContact,selectedTracks,type PitchCampaign,type PitchNotes,type PitchTrack} from './labelPitch';
+import {gmailDraft,blankCampaign,blankNotes,campaignKey,notesKey,createPitch,pitchWarnings,labelRules,validContact,selectedTracks,type PitchCampaign,type PitchNotes,type PitchTrack} from './labelPitch';
 import './label-desk.css';
 import LiveResearchPanel,{EvidenceDetails} from './LiveResearchPanel';
 import {readEvidence,evidenceSummary,rankMetadataLabels,type EvidenceMap,type ResearchEvidence} from './liveLabelResearch';
@@ -65,13 +67,21 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  // Preserve previously selected/sent candidates even if genre filters later change.
  const metadataRanks=rankMetadataLabels(campaign.tracks,evidence);
  const metadataByName=new Map(metadataRanks.map(r=>[r.label,r]));
- const matchingRefs=refs.filter(r=>sourceCorroboration(r).status!=='imprint conflict');
+ const matchingRefs=useMemo(()=>refs.filter(r=>sourceCorroboration(r).status!=='imprint conflict'),[refs]);
+ const [engines,setEngines]=useState([...files.keys()]);
+ const [recentAudio,setRecentAudio]=useState(false);
+ const comparisons=useMemo(()=>campaign.tracks.map(track=>{
+   if(!track.acoustic||!track.confirmed)return [];
+   const artist=new Set(creditedArtists({artist:campaign.artist,title:track.title}));
+   const pool=matchingRefs.filter(r=>!creditedArtists(r).some(a=>artist.has(a)));
+   return compareModels(track.acoustic,pool,recentAudio);
+ }),[campaign.tracks,campaign.artist,matchingRefs,recentAudio]);
  const acousticRanks=rankAcousticLabels(campaign.tracks,matchingRefs);
  const acousticByName=new Map(acousticRanks.map(r=>[r.label,r]));
  const releaseRefs=mergeCatalogueReferences([...catalogueSeed,...catalogue]);
  const vibeByName=new Map(all.map(r=>{const per=campaign.tracks.flatMap((t,i)=>t.style.trim()?[evaluateVibe(r.entry.name,t,r.tracks[i]?.match===3?100:r.tracks[i]?.match===1?65:0,recommendRadarGenres(t.style,t.bpm),null,matchingRefs,releaseRefs)]:[]);return [r.entry.name,per.sort((a,b)=>Number(b.semanticReady)-Number(a.semanticReady)||Number(b.ready)-Number(a.ready)||b.priority-a.priority)[0]] as const;}));
- const visibleBase=sortContactRows([...all,...directory.filter(e=>!all.some(r=>r.entry.name===e.name)&&(records[e.name]||e.name===selected||!!filter&&e.name.toLowerCase().includes(filter.toLowerCase()))).map(entry=>({entry,coverage:0,direct:0,score:0,tracks:[]}))],sort==='acoustic'||sort==='catalogue'||sort==='priority'?'fit':sort).filter(r=>(!routeOnly||r.entry.route==='submission')&&(!filter||r.entry.name.toLowerCase().includes(filter.toLowerCase()))&&(stageFilter==='all'||(records[r.entry.name]?.stage??'research')===stageFilter));
  const closed=(e:DirectoryEntry)=>e.intakeStatus==='closed'||(evidence[e.name]??[]).some(r=>(r.source==='label-owned domain'||r.source==='label platform')&&r.signal==='possible closure');
+ const visibleBase=sortContactRows([...all,...directory.filter(e=>!all.some(r=>r.entry.name===e.name)&&(records[e.name]||e.name===selected||!!filter&&e.name.toLowerCase().includes(filter.toLowerCase()))).map(entry=>({entry,coverage:0,direct:0,score:0,tracks:[]}))],sort==='acoustic'||sort==='catalogue'||sort==='priority'?'fit':sort).filter(r=>(!routeOnly||(r.entry.route==='submission'&&!closed(r.entry)))&&(!filter||r.entry.name.toLowerCase().includes(filter.toLowerCase()))&&(stageFilter==='all'||(records[r.entry.name]?.stage??'research')===stageFilter));
  const priority=(e:DirectoryEntry)=>{const r=records[e.name];return closed(e)?-2:r?.sentAt?-1:r?.notes?.routeChecked&&validContact(r.notes)?3:e.route==='submission'?2:1;};
  const visible=sort==='priority'?[...visibleBase].sort((a,b)=>priority(b.entry)<0||priority(a.entry)<0?priority(b.entry)-priority(a.entry):Number(vibeByName.get(b.entry.name)?.semanticReady??false)-Number(vibeByName.get(a.entry.name)?.semanticReady??false)||Number(vibeByName.get(b.entry.name)?.ready??false)-Number(vibeByName.get(a.entry.name)?.ready??false)||(vibeByName.get(b.entry.name)?.priority??0)-(vibeByName.get(a.entry.name)?.priority??0)||priority(b.entry)-priority(a.entry)||b.score-a.score):sort==='catalogue'?[...visibleBase].sort((a,b)=>(metadataByName.get(b.entry.name)?.score??-1)-(metadataByName.get(a.entry.name)?.score??-1)):sort==='acoustic'?[...visibleBase].sort((a,b)=>(acousticByName.get(b.entry.name)?.score??-1)-(acousticByName.get(a.entry.name)?.score??-1)):visibleBase;
  const entry=directory.find(e=>e.name===selected);
@@ -81,8 +91,11 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const subject=record.subject??pitch.subject,body=record.body??pitch.body;
  const basis=JSON.stringify([campaign,notes.recipient,notes.reference,notes.referenceUrl,notes.observation,notes.confirmed,notes.personalLine,notes.tone,notes.selection]);
  const warnings=entry?pitchWarnings(campaign,notes,entry):[];
+ if(entry&&['mutantdiscorecords','ibogarecords'].includes(labelKey(entry.name))&&selectedTracks(campaign,notes,entry).some(t=>t.psyFocus?t.psyFocus!=='main':!/psy[ -]?trance/i.test(t.style)))warnings.push('Psytrance specialists are disabled for this selection.');
+ if(entry&&entry.url.startsWith('https://traxroom.com/d/')&&notes.routeChecked&&(notes.contactType!=='form'||notes.contactValue?.replace(/\/$/,'')!==entry.url))warnings.push('Check the official Traxroom form and select it as the destination.');
  if(entry&&entry.intakeStatus!=='closed'&&closed(entry))warnings.push('Official source indicates a possible closed intake. Recheck the source before preparing a send.');
  if(record.body!==undefined&&record.draftBasis&&record.draftBasis!==basis)warnings.push('Demo details or pitch notes changed. Regenerate and review your custom draft before sending.');
+ const draftUrl=entry&&!warnings.length&&!record.sentAt&&['ready','research'].includes(record.stage)?gmailDraft(notes,subject,body):'';
  const rules=entry?labelRules(entry):null;
  const queries=buildResearchQueries(researchStyles,artists,new Date().getFullYear());
  const stats=Object.values(records);
@@ -99,6 +112,81 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
   <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Label Desk</span><a className="workspace-button-secondary" href="#dj-desk">DJ Desk</a><a className="workspace-button-secondary" href="#reply-center">Reply Center</a><a className="workspace-button-secondary" href="#labelradar">LabelRadar Desk</a><button className="workspace-button-secondary" onClick={onBack}>Release studio</button></header>
   <article className="workflow-card">
    <div className="workflow-heading"><h1>Find the right label.</h1><p className="workflow-question">Research, personalise and track every demo submission.</p><p>Start with your listening links, or bring in your analysed Demo Pack. No audio upload required. Nothing is sent automatically.</p></div>
+   <section className="desk-section" aria-label="A&R review">
+    <h2>One demo at a time</h2>
+    <p>Confirm each track’s styles below. These suggestions use your tags and catalogue evidence when available. Listed routes still need a live check. Nothing is sent here.</p>
+    {notice&&<p role="status">{notice}</p>}<details className="studio-item-card"><summary>Local audio models · CLAP {engines.map(k=>' + '+k)}</summary>
+     <p>Optional non-commercial research. Download the original models below and select the files for this session. Keep AI enabled in Compare actual audio. Reanalyse demos and reference files to add new models. Audio stays in this browser.</p>
+     {Object.entries(modelFiles).map(([name,path])=>{
+      const key=name as keyof typeof modelFiles;
+      return <div key={name}><a href={'https://essentia.upf.edu/models/feature-extractors/'+path} target="_blank" rel="noreferrer">{name} · {key==='MAEST'?'329':'18'} MB</a>
+      <label>Local {name} file<input type="file" accept=".onnx" onChange={async e=>{
+       const f=e.target.files?.[0];if(!f)return;
+       const input=e.target;input.disabled=true;
+       try{const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+       if(hash!==(key==='MAEST'?'f1a309bf9135771cfa19a44d0a00fa020e506c2763db82776bfd5cd9c304f118':'36bc182767eae0bef8e6afc704aec4325673343fc656f77c81ba2008e8cec833'))throw Error();
+       files.set(key,f);setEngines([...files.keys()]);setNotice(name+' enabled for new analyses.');
+       }catch{input.value='';setNotice('Model verification failed. Use the linked ONNX file.')}finally{input.disabled=false}
+      }}/></label>{engines.includes(key)&&<button onClick={()=>{files.delete(key);setEngines([...files.keys()])}}>Disable {name}</button>}</div>
+     })}
+     <small>Each model votes separately on compatible catalogues. Scores add 1 / (3 + rank) for each vote. More coverage can raise a label’s position. This combined ranking is experimental.</small>
+    </details>
+    <label className="desk-check"><input type="checkbox" checked={recentAudio} onChange={e=>setRecentAudio(e.target.checked)}/> Limit audio comparisons to dated references with source links from the last two years</label>
+    <div className="desk-tracks">{campaign.tracks.map((track,index)=>{
+      const psy=track.psyFocus??(/psy[ -]?trance/i.test(track.style)?'main':'influence');
+      const specialist=(name:string)=>['mutantdiscorecords','ibogarecords'].includes(labelKey(name));
+      const audio=comparisons[index].filter(r=>psy!=='exclude'||!specialist(r.label)).sort((a,b)=>psy==='influence'?Number(specialist(a.label))-Number(specialist(b.label)):0).map((r,i)=>({...r,rank:i+1}));
+      const byLabel=new Map(audio.map(r=>[labelKey(r.label),r]));
+      const routeByName=new Map(directory.map(e=>[labelKey(e.name),e]));
+      const audioRank=(name:string)=>byLabel.get(labelKey(name))?.rank??Infinity;
+      const matches=ranked.filter(r=>r.tracks[index]?.match);
+      const routes=matches.filter(r=>(psy==='main'||!specialist(r.entry.name))&&r.entry.route==='submission'&&!closed(r.entry)&&!records[r.entry.name]?.sentAt&&['research','ready'].includes(records[r.entry.name]?.stage??'research')&&labelRules(r.entry).min<=1)
+        .map(r=>({entry:r.entry,hit:r.tracks[index],fit:evaluateVibe(r.entry.name,track,r.tracks[index].match===3?100:65,recommendRadarGenres(track.style,track.bpm),null,matchingRefs,releaseRefs)}))
+        .sort((a,b)=>b.hit.match-a.hit.match||audioRank(a.entry.name)-audioRank(b.entry.name)||Number(b.fit.semanticReady)-Number(a.fit.semanticReady)||b.fit.priority-a.fit.priority);
+      return <article className="studio-item-card" key={index}>
+        <h3>{track.title.trim()||'Track '+(index+1)}</h3>
+        <label>Psytrance specialist labels (Iboga and Mutant Disco)<select value={psy} onChange={e=>patchTrack(index,{psyFocus:e.target.value as PitchTrack['psyFocus']})}><option value="main">Include</option><option value="influence">Influence only · lower priority, no outreach</option><option value="exclude">Exclude</option></select></label>
+        <p>{track.style||'Add styles below'}</p>
+        {!track.confirmed||!track.title.trim()||!track.style.trim()?<small>Check title and confirm styles to start.</small>:<>
+          <h4>Closest catalogues · audio</h4>
+          {!track.acoustic?.semantic&&!track.acoustic?.localV1?<p>Analyse this demo with CLAP in Compare actual audio below.</p>:!audio.length?<p>Insufficient references. Use at least three eligible recordings overall and two independent artist groups per ranked label. Check the date filter.</p>:<>
+           <small>{audio.length} ranked catalogues · Similarity only. A high rank does not predict acceptance. Direct style matches come first in the submission list.</small>
+           {audio.slice(0,5).map(row=>{
+             const e=routeByName.get(labelKey(row.label));
+             const available=routes.some(r=>labelKey(r.entry.name)===labelKey(row.label));
+             const status=e&&closed(e)?'On hold':e&&records[e.name]?.sentAt?'Already contacted':available?'Listed below':e?.route==='submission'?'Check style and submission rules':'Research only';
+             return <details key={row.label}>
+               <summary>#{row.rank} {row.label} · {status}</summary>
+               <p>{row.references} recordings · {row.artists} independent artist groups · {row.recentArtists} with recent sources</p>
+               <p>{row.votes.map(v=>v.name+' #'+v.row.rank+' ('+v.row.artists+' artist groups)').join(' · ')} · References shown for {row.votes[0].name}</p>
+               {row.votes.some(v=>Math.abs((v.row.rawRank??0)-(v.row.rank??0))>=4)&&<small>Rank changes substantially with the comparison method. Listen before shortlisting.</small>}
+               <ul>{row.nearest.map(({reference:r})=><li key={r.id}>{link(r.url,[r.artist,r.title].filter(Boolean).join(' — '))??[r.artist,r.title].filter(Boolean).join(' — ')} {r.released}</li>)}</ul>
+               {e&&link(e.url,'Review source')}
+             </details>
+           })}
+          </>}
+          <h4>Submission routes</h4>
+          {track.radarClips?.[0]&&<p>Suggested LabelRadar excerpt · {track.radarClips[0].start}–{track.radarClips[0].end} s · Preview in LabelRadar Desk before spending credits.</p>}
+          <small>{routes.length} listed routes · {matches.filter(r=>closed(r.entry)).length} on hold</small>
+          {routes.map(({entry:e,hit,fit},position)=>{
+            const saved=records[e.name];
+            const existing=!!(saved?.body||saved?.subject||saved?.notes.selection.length);
+            if(position>=4)return <details key={e.name}><summary>{e.name} · {hit.tag} {byLabel.has(labelKey(e.name))&&'· Audio #'+audioRank(e.name)}</summary><p>{e.guidance}</p>{link(e.url,"Check instructions")} <button type="button" onClick={()=>select(e.name)}>Review label</button></details>;return <div key={e.name} className="studio-item-card">
+             <strong>{e.name}</strong>
+             <p>{hit.match===3?'Direct':'Adjacent'} · {hit.tag} · {byLabel.has(labelKey(e.name))?'Audio #'+audioRank(e.name):'No independent audio rank'}</p>
+             <small>{e.guidance} {e.checkedAt&&'Checked '+e.checkedAt}</small>
+             <div className="workspace-inline-actions">{link(e.url,'Check instructions')}
+             <button type="button" className="workspace-button-secondary" onClick={()=>{
+               if(!existing)setRecords(prev=>{const row=prev[e.name]??emptyRow();return {...prev,[e.name]:{...row,notes:{...row.notes,selection:[index]}}}});
+               select(e.name);
+             }}>{existing?'Review existing pitch':'Prepare this track'}</button></div>
+            </div>;
+          })}
+          {!routes.length&&<p>No listed single-demo route. Review the research list below.</p>}
+        </>}
+      </article>
+    })}</div>
+   </section>
    <div className="workflow-content">
     <section className="desk-section"><div className="desk-heading"><h2>Your demos</h2><a href="#demo-pack">Analyse three audio files</a></div>
       <div className="desk-fields"><label>Artist<input value={campaign.artist} onChange={e=>patch({artist:e.target.value})} placeholder="Your artist name"/></label><label>Private playlist URL<input type="url" value={campaign.playlist} onChange={e=>patch({playlist:e.target.value})} placeholder="SoundCloud private listening link"/></label></div>
@@ -159,7 +247,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
       <div className="desk-heading"><h3>Draft in English</h3><button className="workspace-button-secondary" onClick={()=>{setDraftEdit(v=>!v);if(!draftEdit)update({subject,body,draftBasis:basis});}}>{draftEdit?'Done editing':'Edit draft'}</button></div>
       <label>Subject<input value={subject} readOnly={!draftEdit} onChange={e=>update({subject:e.target.value})}/></label><label>Message<textarea rows={10} value={body} readOnly={!draftEdit} onChange={e=>update({body:e.target.value})}/></label>
       {record.body!==undefined&&<p><small>Custom edits are saved; regenerate if you change the selected tracks or notes.</small> <button className="workspace-button-secondary" onClick={()=>{update({subject:undefined,body:undefined,draftBasis:undefined});setDraftEdit(false);}}>Regenerate from current details</button></p>}
-      <div className="workspace-inline-actions"><button disabled={!subject} onClick={()=>void copy(subject,'Subject copied.')}>Copy subject</button><button className="workspace-button-primary" disabled={!body} onClick={()=>void copy(body,'Message copied. Review and send yourself.')}>Copy message</button>{notes.routeChecked&&validContact(notes)&&notes.contactType==='email'&&warnings.length===0&&body&&<a href={'mailto:'+encodeURIComponent(notes.contactValue??'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body)}>Open email draft</a>}<button disabled={warnings.length>0||!body} onClick={()=>{update({stage:'ready'});setNotice('Marked ready, not sent.');}}>Mark ready</button><button disabled={warnings.length>0||!body||!!record.sentAt} onClick={()=>{const sentAt=new Date().toISOString();if(!logSubmission({kind:'Label',name:entry.name,artist:campaign.artist,tracks:selectedTracks(campaign,notes,entry).map(t=>t.title),channel:notes.contactType??'form',destination:notes.contactValue??'',source:notes.contactSource??'',subject,sentAt,followupAllowed:!!notes.followupAllowed&&!noFollowUp})){setNotice('Could not save submission history.');return;}update({stage:'sent',sentAt,subject,body,draftBasis:basis});setNotice('Marked sent manually. No message was sent by Artuper.');}}>Mark sent</button></div>
+      <div className="workspace-inline-actions"><button disabled={!subject} onClick={()=>void copy(subject,'Subject copied.')}>Copy subject</button><button className="workspace-button-primary" disabled={!body||!!(entry&&closed(entry))} onClick={()=>void copy(body,'Message copied. Review and send yourself.')}>Copy message</button>{draftUrl&&<><button type="button" className="workspace-button-primary" onClick={()=>window.open(draftUrl,'_blank','noopener,noreferrer')}>Open Gmail for {entry.name}</button><small>One recipient · {notes.contactValue}. Review the sending account and send in Gmail. Mark sent here only after sending.</small></>}{draftUrl&&<a href={'mailto:'+encodeURIComponent(notes.contactValue??'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body)}>Open email draft</a>}<button disabled={warnings.length>0||!body||!!record.sentAt} onClick={()=>{update({stage:'ready'});setNotice('Marked ready, not sent.');}}>Mark ready</button><button disabled={warnings.length>0||!body||!!record.sentAt} onClick={()=>{const sentAt=new Date().toISOString();if(!logSubmission({kind:'Label',name:entry.name,artist:campaign.artist,tracks:selectedTracks(campaign,notes,entry).map(t=>t.title),channel:notes.contactType??'form',destination:notes.contactValue??'',source:notes.contactSource??'',subject,sentAt,followupAllowed:!!notes.followupAllowed&&!noFollowUp})){setNotice('Could not save submission history.');return;}update({stage:'sent',sentAt,subject,body,draftBasis:basis});setNotice('Marked sent manually. No message was sent by Artuper.');}}>Mark sent</button></div>
       <label>Submission status<select value={record.stage} onChange={e=>{const stage=e.target.value as Stage;if(stage==='sent'||stage==='ready')return;if(record.sentAt&&['reply','passed','signed'].includes(stage)){setNotice('Record the actual outcome in Reply Center to preserve the timeline.');location.hash='#reply-center';return;}update({stage});}}>{Object.entries(statuses).map(([id,label])=><option key={id} value={id} disabled={id==='sent'&&record.stage!=='sent'||id==='ready'&&record.stage!=='ready'}>{label}</option>)}</select></label>
       {record.sentAt&&<p>Marked sent on {new Date(record.sentAt).toLocaleDateString()}. {noFollowUp?'This label discourages follow-ups; wait for its reply.':record.followedAt?'Follow-up recorded.':'Record responses in Reply Center. Follow up only if the label explicitly permits it.'}</p>}
 

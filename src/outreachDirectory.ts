@@ -34,8 +34,10 @@ export const editorialPitch = {
 } satisfies DirectoryEntry;
 
 const labels: DirectoryEntry[] = [
+  {name:'Interplay Records',kind:'Label',route:'submission',url:'https://interplayrecords.com/',exactStyles:['Trance','Melodic Techno'],relatedStyles:['Tech Trance','Progressive Trance'],evidence:'Mixed electronic catalogue. Check the target imprint.',evidenceUrl:'https://www.beatport.com/label/interplay-records/62522/tracks',checkedAt:'2026-12-29',guidance:'Use the official demo form. Supply a mastered WAV via a streamable, downloadable private SoundCloud, Dropbox, Google Drive or Yandex Disk link.'},
   {
     name: 'HTE Recordings', kind: 'Label', route: 'submission',
+    checkedAt:'2026-12-29', contactHint:{channel:'email',value:'hardtranceeurope@gmail.com',source:'https://www.hterecordings.com/about-us'},
     url: 'https://www.hterecordings.com/about-us', exactStyles: trance, relatedStyles: ['Trance', 'Acid Trance'],
     evidence: 'Black Hole’s HTE profile lists tech trance and hard trance.',
     evidenceUrl: 'https://www.blackholerecordings.com/labels/hte-recordings',
@@ -50,6 +52,7 @@ const labels: DirectoryEntry[] = [
   },
   {
     name: 'Coldharbour Recordings', kind: 'Label', route: 'submission',
+    checkedAt:'2026-12-29', contactHint:{channel:'email',value:'promos@coldharbourrecordings.com',source:'https://www.coldharbourrecordings.com/send-demo/'},
     url: 'https://www.coldharbourrecordings.com/send-demo/', exactStyles: ['Tech Trance'], relatedStyles: ['Trance', 'Progressive Trance', 'Hard Trance'],
     evidence: 'The label describes Daxson & JKult’s “Beyond Belief” as tech trance.',
     evidenceUrl: 'https://www.coldharbourrecordings.com/music/daxson-jkult-beyond-belief/',
