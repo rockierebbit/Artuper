@@ -9,7 +9,7 @@ import LabelIntelligence from './LabelProfileCard';
 import PrivateLabelResearch from './PrivateLabelResearch';
 import {loadResearch,researchSearch,safeWebUrl} from './labelResearch';
 import {buildResearchQueries,researchBrief} from './labelRadarResearch';
-import {gmailDraft,blankCampaign,blankNotes,campaignKey,notesKey,createPitch,pitchWarnings,labelRules,validContact,selectedTracks,type PitchCampaign,type PitchNotes,type PitchTrack} from './labelPitch';
+import {singleMail,gmailDraft,blankCampaign,blankNotes,campaignKey,notesKey,createPitch,pitchWarnings,labelRules,validContact,selectedTracks,type PitchCampaign,type PitchNotes,type PitchTrack} from './labelPitch';
 import './label-desk.css';
 import LiveResearchPanel,{EvidenceDetails} from './LiveResearchPanel';
 import {readEvidence,evidenceSummary,rankMetadataLabels,type EvidenceMap,type ResearchEvidence} from './liveLabelResearch';
@@ -89,7 +89,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const notes=record.notes;
  const pitch=entry?createPitch(campaign,notes,entry):{subject:'',body:''};
  const subject=record.subject??pitch.subject,body=record.body??pitch.body;
- const basis=JSON.stringify([campaign,notes.recipient,notes.reference,notes.referenceUrl,notes.observation,notes.confirmed,notes.personalLine,notes.tone,notes.selection]);
+ const basis=JSON.stringify([campaign,notes.recipient,notes.reference,notes.referenceUrl,notes.observation,notes.confirmed,notes.personalLine,notes.tone,notes.includePack,notes.selection]);
  const warnings=entry?pitchWarnings(campaign,notes,entry):[];
  if(entry&&['mutantdiscorecords','ibogarecords'].includes(labelKey(entry.name))&&selectedTracks(campaign,notes,entry).some(t=>t.psyFocus?t.psyFocus!=='main':!/psy[ -]?trance/i.test(t.style)))warnings.push('Psytrance specialists are disabled for this selection.');
  if(entry&&entry.url.startsWith('https://traxroom.com/d/')&&notes.routeChecked&&(notes.contactType!=='form'||notes.contactValue?.replace(/\/$/,'')!==entry.url))warnings.push('Check the official Traxroom form and select it as the destination.');
@@ -231,7 +231,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
       <div className="desk-fields"><label>Reference release / artist<input value={notes.reference} onChange={e=>note({reference:e.target.value,confirmed:false})} placeholder="A release you actually checked"/></label><label>Evidence URL<input type="url" value={notes.referenceUrl} onChange={e=>note({referenceUrl:e.target.value,confirmed:false})} placeholder="Official catalogue or Beatport release"/></label></div>
       <label>Your own observation (a complete, honest sentence)<textarea rows={2} value={notes.observation} onChange={e=>note({observation:e.target.value,confirmed:false})} placeholder="e.g. The trance-like breakdown against the driving kick on [release] made me think of these tracks."/></label>
       <label className="desk-check"><input type="checkbox" disabled={!notes.reference.trim()||!safeWebUrl(notes.referenceUrl)||!notes.observation.trim()} checked={notes.confirmed} onChange={e=>note({confirmed:e.target.checked})}/> I checked the release and this is my genuine observation</label>
-      <label>Optional personal line (replaces the reference line)<textarea rows={2} value={notes.personalLine} onChange={e=>note({personalLine:e.target.value})} placeholder="Why you're sending to this particular label"/></label>
+      {!rules?.individual&&!rules?.upload&&campaign.tracks.length>1&&<label className="desk-check"><input type="checkbox" checked={!!notes.includePack} onChange={e=>note({includePack:e.target.checked})}/>Lead with the first selected track and share the full playlist (including unselected tracks)</label>}<label>Optional personal line (replaces the reference line)<textarea rows={2} value={notes.personalLine} onChange={e=>note({personalLine:e.target.value})} placeholder="Why you're sending to this particular label"/></label>
       <div className="studio-item-card"><h4>Verified submission destination</h4>
       <div className="desk-fields"><label>Contact channel<select value={notes.contactType??'form'} onChange={e=>note({contactType:e.target.value as PitchNotes['contactType'],contactValue:'',routeChecked:false,routeCheckedAt:undefined})}><option value="form">Official form / portal</option><option value="email">Demo email</option><option value="instagram">Instagram (only if officially invited)</option></select></label><label>Exact destination<input value={notes.contactValue??''} onChange={e=>note({contactType:notes.contactType??'form',contactValue:e.target.value,routeChecked:false,routeCheckedAt:undefined})} placeholder={notes.contactType==='email'?'demos@label…':'https://…'}/></label></div>
       <label>Official evidence URL<input type="url" value={notes.contactSource??''} onChange={e=>note({contactSource:e.target.value,routeChecked:false,routeCheckedAt:undefined})}/></label>
@@ -247,7 +247,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
       <div className="desk-heading"><h3>Draft in English</h3><button className="workspace-button-secondary" onClick={()=>{setDraftEdit(v=>!v);if(!draftEdit)update({subject,body,draftBasis:basis});}}>{draftEdit?'Done editing':'Edit draft'}</button></div>
       <label>Subject<input value={subject} readOnly={!draftEdit} onChange={e=>update({subject:e.target.value})}/></label><label>Message<textarea rows={10} value={body} readOnly={!draftEdit} onChange={e=>update({body:e.target.value})}/></label>
       {record.body!==undefined&&<p><small>Custom edits are saved; regenerate if you change the selected tracks or notes.</small> <button className="workspace-button-secondary" onClick={()=>{update({subject:undefined,body:undefined,draftBasis:undefined});setDraftEdit(false);}}>Regenerate from current details</button></p>}
-      <div className="workspace-inline-actions"><button disabled={!subject} onClick={()=>void copy(subject,'Subject copied.')}>Copy subject</button><button className="workspace-button-primary" disabled={!body||!!(entry&&closed(entry))} onClick={()=>void copy(body,'Message copied. Review and send yourself.')}>Copy message</button>{draftUrl&&<><button type="button" className="workspace-button-primary" onClick={()=>window.open(draftUrl,'_blank','noopener,noreferrer')}>Open Gmail for {entry.name}</button><small>One recipient · {notes.contactValue}. Review the sending account and send in Gmail. Mark sent here only after sending.</small></>}{draftUrl&&<a href={'mailto:'+encodeURIComponent(notes.contactValue??'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body)}>Open email draft</a>}<button disabled={warnings.length>0||!body||!!record.sentAt} onClick={()=>{update({stage:'ready'});setNotice('Marked ready, not sent.');}}>Mark ready</button><button disabled={warnings.length>0||!body||!!record.sentAt} onClick={()=>{const sentAt=new Date().toISOString();if(!logSubmission({kind:'Label',name:entry.name,artist:campaign.artist,tracks:selectedTracks(campaign,notes,entry).map(t=>t.title),channel:notes.contactType??'form',destination:notes.contactValue??'',source:notes.contactSource??'',subject,sentAt,followupAllowed:!!notes.followupAllowed&&!noFollowUp})){setNotice('Could not save submission history.');return;}update({stage:'sent',sentAt,subject,body,draftBasis:basis});setNotice('Marked sent manually. No message was sent by Artuper.');}}>Mark sent</button></div>
+      <div className="workspace-inline-actions"><button disabled={!subject} onClick={()=>void copy(subject,'Subject copied.')}>Copy subject</button><button className="workspace-button-primary" disabled={!body||!!(entry&&closed(entry))} onClick={()=>void copy(body,'Message copied. Review and send yourself.')}>Copy message</button>{draftUrl&&<><DirectMail key={selected} to={notes.contactValue!} subject={subject} body={body} done={()=>{const sentAt=new Date().toISOString();if(!logSubmission({kind:'Label',name:entry.name,artist:campaign.artist,tracks:selectedTracks(campaign,notes,entry).map(t=>t.title),channel:notes.contactType??'form',destination:notes.contactValue??'',source:notes.contactSource??'',subject,sentAt,followupAllowed:!!notes.followupAllowed&&!noFollowUp})){setNotice('Sent via Gmail. Local history failed. Check Sent before retrying.');return;}update({stage:'sent',sentAt,subject,body,draftBasis:basis});setNotice('Sent via Gmail.');}}/><button type="button" className="workspace-button-primary" onClick={()=>window.open(draftUrl,'_blank','noopener,noreferrer')}>Open Gmail for {entry.name}</button><small>One recipient · {notes.contactValue}. Review the sending account and send in Gmail. Mark sent here only after sending.</small></>}{draftUrl&&<a href={'mailto:'+encodeURIComponent(notes.contactValue??'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body)}>Open email draft</a>}<button disabled={warnings.length>0||!body||!!record.sentAt} onClick={()=>{update({stage:'ready'});setNotice('Marked ready, not sent.');}}>Mark ready</button><button disabled={warnings.length>0||!body||!!record.sentAt} onClick={()=>{const sentAt=new Date().toISOString();if(!logSubmission({kind:'Label',name:entry.name,artist:campaign.artist,tracks:selectedTracks(campaign,notes,entry).map(t=>t.title),channel:notes.contactType??'form',destination:notes.contactValue??'',source:notes.contactSource??'',subject,sentAt,followupAllowed:!!notes.followupAllowed&&!noFollowUp})){setNotice('Could not save submission history.');return;}update({stage:'sent',sentAt,subject,body,draftBasis:basis});setNotice('Marked sent manually. No message was sent by Artuper.');}}>Mark sent</button></div>
       <label>Submission status<select value={record.stage} onChange={e=>{const stage=e.target.value as Stage;if(stage==='sent'||stage==='ready')return;if(record.sentAt&&['reply','passed','signed'].includes(stage)){setNotice('Record the actual outcome in Reply Center to preserve the timeline.');location.hash='#reply-center';return;}update({stage});}}>{Object.entries(statuses).map(([id,label])=><option key={id} value={id} disabled={id==='sent'&&record.stage!=='sent'||id==='ready'&&record.stage!=='ready'}>{label}</option>)}</select></label>
       {record.sentAt&&<p>Marked sent on {new Date(record.sentAt).toLocaleDateString()}. {noFollowUp?'This label discourages follow-ups; wait for its reply.':record.followedAt?'Follow-up recorded.':'Record responses in Reply Center. Follow up only if the label explicitly permits it.'}</p>}
 
@@ -258,4 +258,39 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
    </div>
   </article>
  </main>;
+}
+
+type AuthResponse={access_token?:string};
+type GoogleIdentity={accounts:{oauth2:{initTokenClient:(config:{client_id:string;scope:string;prompt:string;callback:(r:AuthResponse)=>void;error_callback:()=>void})=>{requestAccessToken:()=>void}}}};
+function DirectMail({to,subject,body,done}:{to:string;subject:string;body:string;done:()=>void}){
+ const [client,setClient]=useState(()=>localStorage.getItem('artuper.google.client')||'');
+ const [busy,setBusy]=useState(false),[status,setStatus]=useState('');
+ const key='artuper.delivery.'+to.toLowerCase()+'-'+subject;
+ function start(){
+  if(busy||localStorage.getItem(key)){setStatus('Check Gmail Sent before retrying. This message was already sent or its result is unknown.');return;}
+  if(!/^\d+-[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(client)){setStatus('Enter a Google web client ID.');return;}
+  if(!confirm('Send one email from the Google account you select?\nTo: '+to+'\n'+subject+'\n\n'+body))return;
+  localStorage.setItem('artuper.google.client',client);
+  setBusy(true);setStatus('Connecting to Google…');
+  const fail=()=>{setBusy(false);setStatus('Google connection cancelled or unavailable.');};
+  const run=()=>{
+   const google=(window as Window & {google?:GoogleIdentity}).google;
+   if(!google)return fail();
+   try{google.accounts.oauth2.initTokenClient({client_id:client,scope:'https://www.googleapis.com/auth/gmail.send',prompt:'select_account',error_callback:fail,callback:async r=>{
+    if(!r.access_token)return fail();
+    try{
+     if(localStorage.getItem(key)){setStatus('Check Gmail Sent. Duplicate blocked.');return;}
+     const raw=singleMail(to,subject,body);
+     localStorage.setItem(key,'pending');
+     const res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+r.access_token,'Content-Type':'application/json'},body:JSON.stringify({raw})});
+     if(!res.ok&&res.status<500){localStorage.removeItem(key);setStatus('Gmail rejected the message ('+res.status+'). Check Gmail API access.');return;}
+     const data=await res.json();
+     if(!res.ok||!data.id)throw Error();
+     localStorage.setItem(key,data.id);setStatus('Sent through Gmail.');done();
+    }catch{setStatus('Check Gmail Sent before sending again. Delivery or local logging could not be confirmed.');}finally{setBusy(false);}
+   }}).requestAccessToken();}catch{fail();}
+  };
+  if('google' in window)run();else{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=run;script.onerror=fail;document.head.appendChild(script);}
+ }
+ return <details><summary>Send directly via Gmail</summary><label>Google OAuth web client ID for {location.origin} (Gmail API enabled, never a secret)<input value={client} onChange={e=>setClient(e.target.value.trim())}/></label><button type="button" disabled={busy} onClick={start}>Review and send to {to}</button><p role="status">{status}</p></details>;
 }
