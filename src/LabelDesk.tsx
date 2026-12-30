@@ -1,3 +1,5 @@
+import {getResearch,peopleReviewed} from './peopleResearch';
+import {csvCell} from './labelExport';
 import {compareModels,files,modelFiles} from './labelModels';
 import {labelKey,creditedArtists} from './acousticMatch';
 import {sourceCorroboration} from './labelSoundResearch';
@@ -111,7 +113,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  if(entry&&entry.url.startsWith('https://traxroom.com/d/')&&notes.routeChecked&&(notes.contactType!=='form'||notes.contactValue?.replace(/\/$/,'')!==entry.url))warnings.push('Check the official Traxroom form and select it as the destination.');
  if(entry&&entry.intakeStatus!=='closed'&&closed(entry))warnings.push('Official source indicates a possible closed intake. Recheck the source before preparing a send.');
  if(record.body!==undefined&&record.draftBasis&&record.draftBasis!==basis)warnings.push('Demo details or pitch notes changed. Regenerate and review your custom draft before sending.');
- const draftUrl=entry&&!warnings.length&&!record.sentAt&&['ready','research'].includes(record.stage)?gmailDraft(notes,subject,body):'';
+ const draftUrl=entry&&!entry.guidance.startsWith('Manual email only')&&!warnings.length&&!record.sentAt&&['ready','research'].includes(record.stage)?gmailDraft(notes,subject,body):'';
  const rules=entry?labelRules(entry):null;
  const queries=buildResearchQueries(researchStyles,artists,new Date().getFullYear());
  const [picks,pick]=useState<string[]>([]);
@@ -128,7 +130,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  if(entry&&entry.url.startsWith('https://traxroom.com/d/')&&notes.routeChecked&&(notes.contactType!=='form'||notes.contactValue?.replace(/\/$/,'')!==entry.url))warnings.push('Check the official Traxroom form and select it as the destination.');
  if(entry&&entry.intakeStatus!=='closed'&&closed(entry))warnings.push('Official source indicates a possible closed intake. Recheck the source before preparing a send.');
  if(record.body!==undefined&&record.draftBasis&&record.draftBasis!==basis)warnings.push('Demo details or pitch notes changed. Regenerate and review your custom draft before sending.');
- const draftUrl=entry&&!warnings.length&&!record.sentAt&&['ready','research'].includes(record.stage)?gmailDraft(notes,subject,body):'';
+ const draftUrl=entry&&!entry.guidance.startsWith('Manual email only')&&!warnings.length&&!record.sentAt&&['ready','research'].includes(record.stage)?gmailDraft(notes,subject,body):'';
  const to=notes.contactValue||'';
  const key=labelKey(entry.name);
  const blocked=!draftUrl||!to||rulesBlocked()||history.some(h=>labelKey(h.name)===key||h.destination.toLowerCase()===to.toLowerCase())||!Array.isArray(radar)||radar.some(r=>labelKey(r.label)===key);
@@ -157,7 +159,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
    <section className="desk-section"><h2>Campaign Manager · {chosen.length} selected</h2><p>Mark verified email pitches Ready below. Check your links and any submissions outside this browser. Local history and LabelRadar entries block repeats. Forms and exclusive demos stay separate.</p>
  {candidates.map(m=><div key={m.name}><label className="desk-check"><input type="checkbox" disabled={m.blocked} checked={chosen.includes(m)} onChange={e=>pick(e.target.checked?[...picks,m.id]:picks.filter(x=>x!==m.id))}/>{m.name} · {m.to} {m.blocked?'· Review required or already contacted':''}</label><details><summary>{m.subject}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p></details></div>)}
  {chosen.length>0&&<DirectMail {...chosen[0]} batch={chosen}/>}</section>
-   <PeopleFinder directory={directory} select={select}/>
+   <PeopleFinder directory={directory} select={select} closed={closed}/>
    <div className="workflow-heading"><h1>Find the right label.</h1><p className="workflow-question">Research, personalise and track every demo submission.</p><p>Start with your listening links, or bring in your analysed Demo Pack. No audio upload required. Nothing is sent automatically.</p></div>
    <section className="desk-section" aria-label="A&R review">
     <h2>One demo at a time</h2>
@@ -345,25 +347,92 @@ function DirectMail({to,subject,body,done,batch}:{batch?:Letter[];to:string;subj
  return <details><summary>Send directly via Gmail</summary><label>Google OAuth web client ID for {location.origin} (Gmail API enabled, never a secret)<input value={client} onChange={e=>setClient(e.target.value.trim())}/></label><button type="button" disabled={busy} onClick={start}>Review and send · {jobs.length} email(s)</button><p role="status">{status}</p></details>;
 }
 
-const publicRoles=[
- ['Armada Music','Jason Ellis','Global Senior A&R Director · EYNKA announcement','https://news.armadamusic.com/260439-armada-music-signs-long-term-deal-with-electronic-trio-eynka/'],
- ['Armada Music','Jeroen te Rehorst','Head of A&R · Record Box announcement','https://www.armadamusic.com/news/armada-launches-first-armada-record-box-compilation'],
- ['Drumcode','Adam Beyer','Founder','https://drumcode.se/artists/adam-beyer'],
- ['KNTXT','Charlotte de Witte','Label head','https://kntxt.be/releases/'],
- ['HTE Recordings','Nick Coles','Launched Hard Trance Europe','https://www.blackholerecordings.com/labels/hte-recordings'],
- ['Coldharbour Recordings','Markus Schulz','Founder','https://www.blackholerecordings.com/labels/coldharbour']
-];
-function PeopleFinder({directory,select}:{directory:DirectoryEntry[];select:(name:string)=>void}){
- const [query,setQuery]=useState(''),[only,setOnly]=useState(false);
+const roleNames={ar:'A&R / signings',credit:'A&R credit · reconfirm',lead:'Founder / management',group:'Parent group only'};
+export function researchRows(directory:DirectoryEntry[],closed:(e:DirectoryEntry)=>boolean) {
+ const routes=new Map<string,string[]>();
+ for(const e of directory)if(e.route==='submission'&&!e.privateResearch)
+   routes.set(e.url,[...(routes.get(e.url)??[]),e.name]);
+ return directory.map(e=>{
+   const card=e.privateResearch?undefined:getResearch(e.name);
+   const people=card?.people??[];
+   const kind=people.at(0)?.kind??'missing';
+   const shared=e.privateResearch?[]:(routes.get(e.url)??[]).filter(n=>n!==e.name);
+   const rule=labelRules(e);
+   const paused=closed(e)||e.name==='Drumcode';
+   const route=paused?'Hold · check intake':rule.research?'Research only':e.guidance.startsWith('Manual email only')?'Manual email only':rule.exclusive?'Review exclusivity':rule.min>1?'Multiple tracks required':card?.demo?'Demo email listed':e.url.includes('labelradar.com/')?'LabelRadar':'Review submission page';
+   const single=!paused&&!rule.research&&!rule.exclusive&&rule.min===1;
+   return {e,card,people,kind,shared,route,single,paused} as const;
+ }).sort((a,b)=>['ar','credit','lead','group','missing'].indexOf(a.kind)-['ar','credit','lead','group','missing'].indexOf(b.kind)||a.e.name.localeCompare(b.e.name));
+}
+type ResearchRow=ReturnType<typeof researchRows>[number];
+export function peopleCsv(rows:ResearchRow[]){
+ const headings=['Label','Catalogue styles','People review','Scope','Names and credits','Role sources','Route','Policy / research page','Policy notes','Shared route with','Demo email candidates','Email source','Business only','Business source','Instagram','Instagram scope','Instagram source','LinkedIn','LinkedIn scope','Portal to recheck','Portal source','Portal note'];
+ const lines=rows.map(({e,card,people,kind,route,shared})=>[
+   e.name,e.exactStyles.join(' / '),card?peopleReviewed:'',kind==='missing'?'Unconfirmed':roleNames[kind],
+   people.map(p=>p.name+' — '+p.role).join(' | '),people.map(p=>p.name+' — '+[p.url,p.extra].filter(Boolean).join(' ')).join(' | '),
+   route,safeWebUrl(e.url),e.guidance,shared.join(' / '),[card?.demo?.email,card?.demo?.other].filter(Boolean).join(' / '),card?.demo?.source,
+   card?.business?.email,card?.business?.source,card?.ig?'https://www.instagram.com/'+card.ig.handle+'/':'',card?.ig?.scope,card?.ig?.source,card?.li?.url,card?.li?.scope,
+   card?.lead?.url,card?.lead?.source,card?.lead?.note
+ ]);
+ return '\uFEFF'+[headings,...lines].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
+}
+function PeopleFinder({directory,select,closed}:{directory:DirectoryEntry[];select:(name:string)=>void;closed:(e:DirectoryEntry)=>boolean}){
+ const [query,setQuery]=useState(''),[scope,setScope]=useState('all'),[route,setRoute]=useState('all'),[limit,setLimit]=useState(12);
+ const [open,setOpen]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.hash.split('?')[1]??'').get('finder')==='1');
  const term=query.trim().toLowerCase();
- const found=publicRoles.filter(([label,name,role])=>directory.some(e=>e.name===label)&&(!only||role.includes('A&R'))&&[label,name,role].join(' ').toLowerCase().includes(term));
- const other=directory.filter(e=>term&&e.name.toLowerCase().includes(term)&&!publicRoles.some(r=>r[0]===e.name));
- return <section className="desk-section" id="people-finder"><details><summary>A&amp;R Finder · {publicRoles.length} sourced profiles</summary>
- <p>Roles as credited in the linked sources. Current demo responsibility is unconfirmed. Use the label’s official submission route.</p>
- <label>Search labels, names or roles<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
- <label className="desk-check"><input type="checkbox" checked={only} onChange={e=>setOnly(e.target.checked)}/>Show only explicit A&amp;R credits</label>
- {found.map(([label,name,role,url])=><article className="studio-item-card" key={name}><strong>{name} · {label}</strong><p>{role}</p><div className="workspace-inline-actions"><a href={url} target="_blank" rel="noopener noreferrer">Role source</a><button type="button" onClick={()=>select(label)}>Review label &amp; demo policy</button></div></article>)}
- {!found.length&&<p>No sourced profile matches this search.</p>}
- {!only&&other.map(e=><div key={e.name} className="workspace-inline-actions"><button onClick={()=>select(e.name)}>{e.name} · Review label</button><a target="_blank" rel="noopener noreferrer" href={'https://www.google.com/search?q='+encodeURIComponent('"'+e.name+'" "A&R" label interview')}>Research role</a></div>)}
+ const rows=researchRows(directory,closed);
+ const hits=rows.filter(({e,card,people,kind,single,paused,shared})=>
+   (scope==='all'||scope===kind||scope==='social'&&!!(card?.li||card?.ig)||scope==='business'&&!!card?.business)&&
+   (route==='all'||route==='single'&&single||route==='mail'&&!!card?.demo&&!paused||route==='shared'&&shared.length>0||route==='hold'&&paused||route==='research'&&e.route==='research'&&!paused)&&
+   (!term||[e.name,...e.exactStyles,...(e.relatedStyles??[]),...people.flatMap(p=>[p.name,p.role]),card?.demo?.email,card?.demo?.other,card?.business?.email,card?.ig?.handle,card?.li?.scope].join(' ').toLowerCase().includes(term)));
+ const named=rows.filter(r=>r.kind!=='missing'&&r.kind!=='group').length;
+ const direct=rows.filter(r=>r.kind==='ar').length;
+ const count=(kind:string)=>rows.filter(r=>r.kind===kind).length;
+ return <section className="desk-section" id="people-finder"><details open={open} onToggle={ev=>setOpen(ev.currentTarget.open)}>
+  <summary style={{cursor:'pointer'}}>A&amp;R Finder · {directory.length} labels · {direct} with named A&amp;R or signings staff</summary>
+  <div className="desk-stats" style={{marginTop:16}}>
+   <span><strong>{named}</strong>Label-level names</span>
+   <span><strong>{count('group')}</strong>Parent only</span>
+   <span><strong>{count('missing')}</strong>Unconfirmed</span>
+   <span><strong>{rows.filter(r=>r.card?.demo).length}</strong>Demo email listed</span>
+  </div>
+  <p>Public profiles reviewed {peopleReviewed}. Roles can change. An A&amp;R credit does not imply permission to send a demo. Check the current submission policy and use one destination per label.</p>
+  <div className="desk-fields">
+   <label>Search labels, names, genres or email<input type="search" value={query} onChange={ev=>{setQuery(ev.target.value);setLimit(12)}} placeholder="Acid techno, label or person"/></label>
+   <label>Profile<select value={scope} onChange={ev=>{setScope(ev.target.value);setLimit(12)}}>
+    <option value="all">All profiles</option>{Object.entries(roleNames).map(([v,n])=><option key={v} value={v}>{n} ({count(v)})</option>)}
+    <option value="missing">No confirmed name</option><option value="social">Instagram or LinkedIn</option><option value="business">Business email</option>
+   </select></label>
+   <label>Demo route<select value={route} onChange={ev=>{setRoute(ev.target.value);setLimit(12)}}>
+    <option value="all">All routes</option><option value="single">Single demo · check policy</option><option value="mail">Demo email listed</option><option value="shared">Shared destination</option><option value="research">Needs research</option><option value="hold">On hold</option>
+   </select></label>
+  </div>
+  <div className="desk-heading" style={{marginTop:12}}><strong aria-live="polite">{hits.length} of {directory.length} labels</strong>
+   <div className="workspace-inline-actions"><button type="button" onClick={()=>{setScope('all');setRoute('all');setQuery('');setLimit(12)}}>Reset</button>
+    <button type="button" disabled={!hits.length} onClick={()=>download('artuper-ar-'+peopleReviewed+'.csv',peopleCsv(hits),'text/csv;charset=utf-8')}>Export {hits.length} to CSV</button></div>
+  </div>
+  {!hits.length&&<p>No label matches these filters.</p>}
+  {hits.slice(0,limit).map(({e,card,people,shared,route,paused})=>{
+    const policy=safeWebUrl(e.url);
+    return <article className="studio-item-card" key={e.name} style={{overflowWrap:'anywhere'}}>
+     <div className="desk-heading"><h3>{e.name}</h3><strong>{route}</strong></div>
+     <small>{e.exactStyles.join(' · ')}</small>
+     {people.map(p=><div key={p.name} style={{marginTop:9}}><strong>{p.name}</strong> · {p.role} <a href={p.url} target="_blank" rel="noreferrer">Role source</a>{p.extra&&<> · <a href={p.extra} target="_blank" rel="noreferrer">More evidence</a></>}</div>)}
+     {!people.length&&<p>{card?'No public role confirmed in this review.':'Outside the reviewed directory.'}</p>}
+     <p className={paused||e.guidance.startsWith('Manual email only')?'desk-warning':''}>{e.guidance}</p>
+     {shared.length>0&&<p className="desk-warning">Shared destination with {shared.join(', ')}. Choose one imprint and check previous submissions.</p>}
+     {card?.demo&&!paused&&<div><strong>Demo email</strong> · {card.demo.email}{card.demo.other&&<> or {card.demo.other}</>} · <a href={card.demo.source} target="_blank" rel="noreferrer">Instructions</a></div>}
+     {card?.business&&<div><strong>Business enquiries only</strong> · {card.business.email} · <a href={card.business.source} target="_blank" rel="noreferrer">Contact source</a></div>}
+     {card?.lead&&<p>{card.lead.note} <a target="_blank" rel="noreferrer" href={card.lead.url}>Check portal</a> · <a target="_blank" rel="noreferrer" href={card.lead.source}>Portal source</a></p>}
+     <div className="workspace-inline-actions">
+      {card?.ig&&<><a href={'https://www.instagram.com/'+card.ig.handle+'/'} target="_blank" rel="noreferrer">Instagram · {card.ig.scope}</a><a href={card.ig.source} target="_blank" rel="noreferrer">IG source</a></>}
+      {card?.li&&<a href={card.li.url} target="_blank" rel="noreferrer">LinkedIn · {card.li.scope}</a>}
+      {policy&&<a href={policy} target="_blank" rel="noreferrer">{e.route==='research'?'Research page':'Demo policy'}</a>}
+      {card&&<a href={'https://www.google.com/search?q='+encodeURIComponent('"'+e.name+'" "A&R" record label team interview')} target="_blank" rel="noreferrer">Research role</a>}
+      <button type="button" onClick={()=>select(e.name)}>Review label &amp; demo policy</button>
+     </div>
+    </article>
+   })}
+  {hits.length>limit&&<button type="button" className="workspace-button-secondary" onClick={()=>setLimit(limit+12)}>Show next {Math.min(12,hits.length-limit)}</button>}
  </details></section>
 }
