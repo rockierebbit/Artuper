@@ -14,7 +14,7 @@ import './label-desk.css';
 import LiveResearchPanel,{EvidenceDetails} from './LiveResearchPanel';
 import {readEvidence,evidenceSummary,rankMetadataLabels,type EvidenceMap,type ResearchEvidence} from './liveLabelResearch';
 import AcousticMatchPanel from './AcousticMatchPanel';
-import {logSubmission} from './contactTracker';
+import {readTracker,logSubmission} from './contactTracker';
 import CatalogueVibePanel from './CatalogueVibePanel';
 import {catalogueSeed,readCatalogueReferences,mergeCatalogueReferences,evaluateVibe} from './catalogueVibe';
 import {recommendRadarGenres} from './radarAssistant';
@@ -98,6 +98,33 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const draftUrl=entry&&!warnings.length&&!record.sentAt&&['ready','research'].includes(record.stage)?gmailDraft(notes,subject,body):'';
  const rules=entry?labelRules(entry):null;
  const queries=buildResearchQueries(researchStyles,artists,new Date().getFullYear());
+ const [picks,pick]=useState<string[]>([]);
+ const radar=load('artuper.labelradar.v1',{ledger:[] as {label:string}[]}).ledger;
+ const history=readTracker();
+ const candidates=directory.flatMap(entry=>{
+ const record=records[entry.name];if(!record||record.stage!=='ready'||record.sentAt||record.notes.contactType!=='email')return [];
+ const notes=record.notes;
+  const pitch=entry?createPitch(campaign,notes,entry):{subject:'',body:''};
+ const subject=record.subject??pitch.subject,body=record.body??pitch.body;
+ const basis=JSON.stringify([campaign,notes.recipient,notes.reference,notes.referenceUrl,notes.observation,notes.confirmed,notes.personalLine,notes.tone,notes.includePack,notes.selection]);
+ const warnings=entry?pitchWarnings(campaign,notes,entry):[];
+ if(entry&&['mutantdiscorecords','ibogarecords'].includes(labelKey(entry.name))&&selectedTracks(campaign,notes,entry).some(t=>t.psyFocus?t.psyFocus!=='main':!/psy[ -]?trance/i.test(t.style)))warnings.push('Psytrance specialists are disabled for this selection.');
+ if(entry&&entry.url.startsWith('https://traxroom.com/d/')&&notes.routeChecked&&(notes.contactType!=='form'||notes.contactValue?.replace(/\/$/,'')!==entry.url))warnings.push('Check the official Traxroom form and select it as the destination.');
+ if(entry&&entry.intakeStatus!=='closed'&&closed(entry))warnings.push('Official source indicates a possible closed intake. Recheck the source before preparing a send.');
+ if(record.body!==undefined&&record.draftBasis&&record.draftBasis!==basis)warnings.push('Demo details or pitch notes changed. Regenerate and review your custom draft before sending.');
+ const draftUrl=entry&&!warnings.length&&!record.sentAt&&['ready','research'].includes(record.stage)?gmailDraft(notes,subject,body):'';
+ const to=notes.contactValue||'';
+ const key=labelKey(entry.name);
+ const blocked=!draftUrl||!to||rulesBlocked()||history.some(h=>labelKey(h.name)===key||h.destination.toLowerCase()===to.toLowerCase())||!Array.isArray(radar)||radar.some(r=>labelKey(r.label)===key);
+ function rulesBlocked(){const r=labelRules(entry);return r.exclusive||r.upload||r.research||!!record.body&&record.draftBasis!==basis}
+ const id=JSON.stringify([entry.name,to,subject,body,basis]);
+ return [{id,name:entry.name,blocked,to,subject,body,done:()=>{
+ const sentAt=new Date().toISOString();
+ setRecords(prev=>({...prev,[entry.name]:{...record,stage:'sent',sentAt,subject,body,draftBasis:basis}}));
+ if(!logSubmission({kind:'Label',name:entry.name,artist:campaign.artist,tracks:(notes.includePack?campaign.tracks:selectedTracks(campaign,notes,entry)).map(t=>t.title),channel:'email',destination:to,source:notes.contactSource||'',subject,sentAt,followupAllowed:false}))throw Error();
+ }}];
+ });
+ const chosen=candidates.filter(m=>!m.blocked&&picks.includes(m.id));
  const stats=Object.values(records);
  const patch=(changes:Partial<PitchCampaign>)=>setCampaign(c=>({...c,...changes}));
  const patchTrack=(index:number,change:Partial<PitchTrack>)=>setCampaign(c=>({...c,tracks:c.tracks.map((t,i)=>i===index?{...t,...change}:t)}));
@@ -111,6 +138,9 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  return <main className="workspace label-desk">
   <header className="workspace-header"><button className="workspace-brand" onClick={onBack} aria-label="Artuper release studio">artuper<span>.</span></button><span className="workspace-title">Label Desk</span><a className="workspace-button-secondary" href="#dj-desk">DJ Desk</a><a className="workspace-button-secondary" href="#reply-center">Reply Center</a><a className="workspace-button-secondary" href="#labelradar">LabelRadar Desk</a><button className="workspace-button-secondary" onClick={onBack}>Release studio</button></header>
   <article className="workflow-card">
+   <section className="desk-section"><h2>Campaign Manager · {chosen.length} selected</h2><p>Mark verified email pitches Ready below. Check your links and any submissions outside this browser. Local history and LabelRadar entries block repeats. Forms and exclusive demos stay separate.</p>
+ {candidates.map(m=><div key={m.name}><label className="desk-check"><input type="checkbox" disabled={m.blocked} checked={chosen.includes(m)} onChange={e=>pick(e.target.checked?[...picks,m.id]:picks.filter(x=>x!==m.id))}/>{m.name} · {m.to} {m.blocked?'· Review required or already contacted':''}</label><details><summary>{m.subject}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p></details></div>)}
+ {chosen.length>0&&<DirectMail {...chosen[0]} batch={chosen}/>}</section>
    <div className="workflow-heading"><h1>Find the right label.</h1><p className="workflow-question">Research, personalise and track every demo submission.</p><p>Start with your listening links, or bring in your analysed Demo Pack. No audio upload required. Nothing is sent automatically.</p></div>
    <section className="desk-section" aria-label="A&R review">
     <h2>One demo at a time</h2>
@@ -262,14 +292,15 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
 
 type AuthResponse={access_token?:string};
 type GoogleIdentity={accounts:{oauth2:{initTokenClient:(config:{client_id:string;scope:string;prompt:string;callback:(r:AuthResponse)=>void;error_callback:()=>void})=>{requestAccessToken:()=>void}}}};
-function DirectMail({to,subject,body,done}:{to:string;subject:string;body:string;done:()=>void}){
+type Letter={to:string;subject:string;body:string;done:()=>void};
+function DirectMail({to,subject,body,done,batch}:{batch?:Letter[];to:string;subject:string;body:string;done:()=>void}){
  const [client,setClient]=useState(()=>localStorage.getItem('artuper.google.client')||'');
  const [busy,setBusy]=useState(false),[status,setStatus]=useState('');
- const key='artuper.delivery.'+to.toLowerCase()+'-'+subject;
+ const jobs=batch??[{to,subject,body,done}];
  function start(){
-  if(busy||localStorage.getItem(key)){setStatus('Check Gmail Sent before retrying. This message was already sent or its result is unknown.');return;}
+  if(busy||new Set(jobs.map(j=>j.to.toLowerCase())).size!==jobs.length){setStatus('Duplicate recipient or send in progress.');return;}
   if(!/^\d+-[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(client)){setStatus('Enter a Google web client ID.');return;}
-  if(!confirm('Send one email from the Google account you select?\nTo: '+to+'\n'+subject+'\n\n'+body))return;
+  if(!confirm('Send '+jobs.length+' separate email(s) using the Google account you select? Verify current links before approving.\n\n'+jobs.map(j=>j.to+'\n'+j.subject+'\n'+j.body).join('\n\n——\n\n')))return;
   localStorage.setItem('artuper.google.client',client);
   setBusy(true);setStatus('Connecting to Google…');
   const fail=()=>{setBusy(false);setStatus('Google connection cancelled or unavailable.');};
@@ -279,6 +310,8 @@ function DirectMail({to,subject,body,done}:{to:string;subject:string;body:string
    try{google.accounts.oauth2.initTokenClient({client_id:client,scope:'https://www.googleapis.com/auth/gmail.send',prompt:'select_account',error_callback:fail,callback:async r=>{
     if(!r.access_token)return fail();
     try{
+     for(const {to,subject,body,done} of jobs){
+     const key='artuper.delivery.'+to.toLowerCase()+'-'+subject;
      if(localStorage.getItem(key)){setStatus('Check Gmail Sent. Duplicate blocked.');return;}
      const raw=singleMail(to,subject,body);
      localStorage.setItem(key,'pending');
@@ -286,11 +319,11 @@ function DirectMail({to,subject,body,done}:{to:string;subject:string;body:string
      if(!res.ok&&res.status<500){localStorage.removeItem(key);setStatus('Gmail rejected the message ('+res.status+'). Check Gmail API access.');return;}
      const data=await res.json();
      if(!res.ok||!data.id)throw Error();
-     localStorage.setItem(key,data.id);setStatus('Sent through Gmail.');done();
+     localStorage.setItem(key,data.id);setStatus('Sent through Gmail to '+to);done();}
     }catch{setStatus('Check Gmail Sent before sending again. Delivery or local logging could not be confirmed.');}finally{setBusy(false);}
    }}).requestAccessToken();}catch{fail();}
   };
   if('google' in window)run();else{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=run;script.onerror=fail;document.head.appendChild(script);}
  }
- return <details><summary>Send directly via Gmail</summary><label>Google OAuth web client ID for {location.origin} (Gmail API enabled, never a secret)<input value={client} onChange={e=>setClient(e.target.value.trim())}/></label><button type="button" disabled={busy} onClick={start}>Review and send to {to}</button><p role="status">{status}</p></details>;
+ return <details><summary>Send directly via Gmail</summary><label>Google OAuth web client ID for {location.origin} (Gmail API enabled, never a secret)<input value={client} onChange={e=>setClient(e.target.value.trim())}/></label><button type="button" disabled={busy} onClick={start}>Review and send · {jobs.length} email(s)</button><p role="status">{status}</p></details>;
 }
