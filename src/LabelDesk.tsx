@@ -157,6 +157,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
    <section className="desk-section"><h2>Campaign Manager · {chosen.length} selected</h2><p>Mark verified email pitches Ready below. Check your links and any submissions outside this browser. Local history and LabelRadar entries block repeats. Forms and exclusive demos stay separate.</p>
  {candidates.map(m=><div key={m.name}><label className="desk-check"><input type="checkbox" disabled={m.blocked} checked={chosen.includes(m)} onChange={e=>pick(e.target.checked?[...picks,m.id]:picks.filter(x=>x!==m.id))}/>{m.name} · {m.to} {m.blocked?'· Review required or already contacted':''}</label><details><summary>{m.subject}</summary><p style={{whiteSpace:'pre-wrap'}}>{m.body}</p></details></div>)}
  {chosen.length>0&&<DirectMail {...chosen[0]} batch={chosen}/>}</section>
+   <PeopleFinder directory={directory} select={select}/>
    <div className="workflow-heading"><h1>Find the right label.</h1><p className="workflow-question">Research, personalise and track every demo submission.</p><p>Start with your listening links, or bring in your analysed Demo Pack. No audio upload required. Nothing is sent automatically.</p></div>
    <section className="desk-section" aria-label="A&R review">
     <h2>One demo at a time</h2>
@@ -342,4 +343,27 @@ function DirectMail({to,subject,body,done,batch}:{batch?:Letter[];to:string;subj
   if('google' in window)run();else{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=run;script.onerror=fail;document.head.appendChild(script);}
  }
  return <details><summary>Send directly via Gmail</summary><label>Google OAuth web client ID for {location.origin} (Gmail API enabled, never a secret)<input value={client} onChange={e=>setClient(e.target.value.trim())}/></label><button type="button" disabled={busy} onClick={start}>Review and send · {jobs.length} email(s)</button><p role="status">{status}</p></details>;
+}
+
+const publicRoles=[
+ ['Armada Music','Jason Ellis','Global Senior A&R Director · EYNKA announcement','https://news.armadamusic.com/260439-armada-music-signs-long-term-deal-with-electronic-trio-eynka/'],
+ ['Armada Music','Jeroen te Rehorst','Head of A&R · Record Box announcement','https://www.armadamusic.com/news/armada-launches-first-armada-record-box-compilation'],
+ ['Drumcode','Adam Beyer','Founder','https://drumcode.se/artists/adam-beyer'],
+ ['KNTXT','Charlotte de Witte','Label head','https://kntxt.be/releases/'],
+ ['HTE Recordings','Nick Coles','Launched Hard Trance Europe','https://www.blackholerecordings.com/labels/hte-recordings'],
+ ['Coldharbour Recordings','Markus Schulz','Founder','https://www.blackholerecordings.com/labels/coldharbour']
+];
+function PeopleFinder({directory,select}:{directory:DirectoryEntry[];select:(name:string)=>void}){
+ const [query,setQuery]=useState(''),[only,setOnly]=useState(false);
+ const term=query.trim().toLowerCase();
+ const found=publicRoles.filter(([label,name,role])=>directory.some(e=>e.name===label)&&(!only||role.includes('A&R'))&&[label,name,role].join(' ').toLowerCase().includes(term));
+ const other=directory.filter(e=>term&&e.name.toLowerCase().includes(term)&&!publicRoles.some(r=>r[0]===e.name));
+ return <section className="desk-section" id="people-finder"><details><summary>A&amp;R Finder · {publicRoles.length} sourced profiles</summary>
+ <p>Roles as credited in the linked sources. Current demo responsibility is unconfirmed. Use the label’s official submission route.</p>
+ <label>Search labels, names or roles<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+ <label className="desk-check"><input type="checkbox" checked={only} onChange={e=>setOnly(e.target.checked)}/>Show only explicit A&amp;R credits</label>
+ {found.map(([label,name,role,url])=><article className="studio-item-card" key={name}><strong>{name} · {label}</strong><p>{role}</p><div className="workspace-inline-actions"><a href={url} target="_blank" rel="noopener noreferrer">Role source</a><button type="button" onClick={()=>select(label)}>Review label &amp; demo policy</button></div></article>)}
+ {!found.length&&<p>No sourced profile matches this search.</p>}
+ {!only&&other.map(e=><div key={e.name} className="workspace-inline-actions"><button onClick={()=>select(e.name)}>{e.name} · Review label</button><a target="_blank" rel="noopener noreferrer" href={'https://www.google.com/search?q='+encodeURIComponent('"'+e.name+'" "A&R" label interview')}>Research role</a></div>)}
+ </details></section>
 }
