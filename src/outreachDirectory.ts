@@ -196,7 +196,30 @@ const djs: DirectoryEntry[] = [
   },
 ];
 
-export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...labelPrestigeExpansion, ...researchLabelExpansion, ...demoRouteExpansion.filter(e=>e.kind==='Label'), ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion, ...djTechnoResearch, ...demoRouteExpansion.filter(e=>e.kind==='DJ')];
+// Confirmed submission rules apply to the shortlist and editor as well as the research cards.
+function reviewDemoRoute(entry:DirectoryEntry):DirectoryEntry {
+  if(entry.kind!=='Label') return entry;
+  const checkedAt='2026-12-30';
+  switch(entry.name){
+    case 'MONOTON:audio':
+      return {...entry,checkedAt,guidance:'Manual email only to demo@monoton-audio.de. No automated messages, attachments or DMs. Use the subject “Demo - Artist”. At least two exclusive demos, full-length original tracks only. Use separate private SoundCloud or hearthis.at links with 320 kbps MP3 downloads enabled for two weeks. Include previous labels and your Beatport profile. Do not send previously shared tracks.'};
+    case 'Interplay Records':
+      return {...entry,checkedAt,guidance:'Use the official form. Submit one track at a time unless pitching an EP or album. Supply a mastered WAV via a streamable, downloadable private link.'};
+    case 'We Are Trance':
+      return {...entry,checkedAt,guidance:'Use the published A&R email addresses and a private SoundCloud, Dropbox or Google Drive link. Select the appropriate imprint and allow at least 14 working days.'};
+    case 'Critical State':
+      return {...entry,checkedAt,guidance:'New artists must use the LabelWorx demo box. Email submissions are restricted to previously signed Critical Sounds artists. Verify the current portal first.'};
+    case 'Drumcode':
+      return {...entry,checkedAt,guidance:'The Drumcode LabelRadar profile indicates a break from demos. Confirm current intake before proceeding.'};
+    case '1605':
+      return {...entry,checkedAt,guidance:'Beatportal links to the official 1605 LabelRadar portal. Recheck availability there before using credits. Staff email is for business enquiries.'};
+    case 'Arcane Music':
+      return {...entry,checkedAt,guidance:'The Arcane website links to Tstack. Check the linked portal in A&R Finder for availability and file requirements.'};
+    default:return entry;
+  }
+}
+
+export const outreachDirectory = [...labels, ...outreachLabelExpansion, ...outreachCatalogExpansion, ...technoLabels, ...labelPrestigeExpansion, ...researchLabelExpansion, ...demoRouteExpansion.filter(e=>e.kind==='Label'), ...playlists, ...playlistExpansion, ...djs, ...outreachDjExpansion, ...djTechnoResearch, ...demoRouteExpansion.filter(e=>e.kind==='DJ')].map(reviewDemoRoute);
 
 export function instagramHandle(value: string) {
   try {
