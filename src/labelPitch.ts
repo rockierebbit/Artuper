@@ -99,7 +99,9 @@ export function catalogueSuggestion(label:string, tracks:PitchTrack[], releases:
   const matches=releases.flatMap(r=>{
     if(r.label!==label || (r.sourceLabel && r.sourceLabel!==label) || !safeWebUrl(r.url)
        || !r.artist?.trim() || !r.title?.trim() || !Array.isArray(r.genres))return [];
-    const genre=r.genres.find(g=>typeof g==='string' && styles.has(normalizeStyle(g)));
+    const tags=r.genres.filter(g=>typeof g==='string').map(normalizeStyle);
+    const genre=r.genres.find(g=>typeof g==='string' && styles.has(normalizeStyle(g)))
+      || (tags.includes('peaktime') && tags.includes('driving') && styles.has('peaktimetechno') ? 'Peak Time Techno' : '');
     if(!genre)return [];
     const reference=trim(r.artist)+' — '+trim(r.title);
     return [{reference,referenceUrl:r.url,genre, released:r.released||'',
