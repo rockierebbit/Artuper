@@ -20,6 +20,22 @@ import {catalogueSeed,readCatalogueReferences,mergeCatalogueReferences,evaluateV
 import {recommendRadarGenres} from './radarAssistant';
 import {readAcousticReferences,rankAcousticLabels,type AcousticReference} from './acousticMatch';
 
+type SearchMode='Precision'|'Balanced'|'Discovery';
+export function searchPack(tracks:PitchCampaign['tracks'],imported:DirectoryEntry[],mode:SearchMode){
+ const base=rankDemoPack(tracks,'Label',imported,mode!=='Precision');
+ const allowed=(name:string,i:number)=>!['mutantdiscorecords','ibogarecords'].includes(labelKey(name))||(tracks[i].psyFocus?tracks[i].psyFocus==='main':/psy[ -]?trance/i.test(tracks[i].style));
+ const links:Record<string,string[]>={acidtechno:['Hypnotic Techno','Hard Techno','Peak Time Techno','Tech Trance'],hardtrance:['Tech Trance','Neo Rave','Hard Techno'],cinematictechno:['Progressive Trance','Cosmic Techno','Melodic Techno','Peak Time Techno'],hardtechno:['Industrial Techno','Schranz','Neo Rave'],techtrance:['Hard Trance','Peak Time Techno'],melodictechno:['Progressive House','Cosmic Techno'],techno:['Hypnotic Techno','Peak Time Techno']};
+ const expanded=tracks.map(t=>({...t,style:[...new Set(t.style.split(/[;,/]/).flatMap(x=>links[labelKey(x.trim())]??[]))].join(', ')}));
+ if(mode==='Discovery')for(const row of rankDemoPack(expanded,'Label',imported,false)){
+ if(base.some(x=>x.entry.name===row.entry.name))continue;
+ for(const m of row.tracks)if(m.match){m.match=1;m.basis='Exploratory crossover'}
+ base.push(row);
+ }
+ return base.map(row=>{
+ const hits=row.tracks.map((m,i)=>allowed(row.entry.name,i)?m:{match:0 as const,basis:'',tag:''});
+ return {...row,tracks:hits,coverage:hits.filter(x=>x.match).length,direct:hits.filter(x=>x.match===3).length,score:hits.reduce((sum,m)=>sum+m.match,0)};
+ }).filter(row=>row.coverage>0);
+}
 type Stage='research'|'ready'|'sent'|'reply'|'passed'|'signed';
 type RecordRow={notes:PitchNotes;stage:Stage;sentAt?:string;followedAt?:string;subject?:string;body?:string;draftBasis?:string};
 const emptyRow=():RecordRow=>({notes:blankNotes(),stage:'research'});
@@ -44,7 +60,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const [refs,setRefs]=useState<AcousticReference[]>(readAcousticReferences);
  const [stageFilter,setStageFilter]=useState<'all'|Stage>('all');
  const [routeOnly,setRouteOnly]=useState(false);
- const [adjacent,setAdjacent]=useState(true);
+ const [mode,setMode]=useState<SearchMode>('Discovery');
  const [limit,setLimit]=useState(15);
  const [artists,setArtists]=useState(()=>load('artuper.label-desk.research.v1',{artists:'',styles:''}).artists);
  const [extraStyles,setExtraStyles]=useState(()=>load('artuper.label-desk.research.v1',{artists:'',styles:''}).styles);
@@ -61,7 +77,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const styles=[...new Set(campaign.tracks.flatMap(t=>t.style.split(/[;,/]/).map(s=>s.trim()).filter(Boolean)))].join(' / ');
  const researchStyles=extraStyles.trim()||styles;
  const directory=useMemo(()=>findOutreach('Label','',false,true,imported).map(x=>x.entry),[imported]);
- const ranked=useMemo(()=>rankDemoPack(campaign.tracks,'Label',imported,adjacent),[campaign.tracks,imported,adjacent]);
+ const ranked=useMemo(()=>searchPack(campaign.tracks,imported,mode),[campaign.tracks,imported,mode]);
  const matchByName=new Map(ranked.map(r=>[r.entry.name,r]));
  const all=styles?ranked:directory.map(entry=>({entry,coverage:0,direct:0,score:0,tracks:[]}));
  // Preserve previously selected/sent candidates even if genre filters later change.
@@ -243,9 +259,9 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
     <section className="desk-section"><h2>Submission shortlist</h2>
       <div className="desk-stats"><span><strong>{directory.length}</strong> directory labels</span><span><strong>{ranked.length}</strong> style leads</span><span><strong>{ranked.filter(r=>r.direct>0).length}</strong> direct tags</span><span><strong>{stats.filter(r=>r.stage==='sent'||r.sentAt).length}</strong> sent</span></div>
       <div className="desk-fields"><label>Find label<input type="search" value={filter} onChange={e=>{setFilter(e.target.value);setLimit(15);}} placeholder="Label name"/></label><label>Sort<select value={sort} onChange={e=>setSort(e.target.value as 'fit'|'prestige'|'acoustic'|'catalogue'|'priority')}><option value="priority">Submission priority</option><option value="fit">Musical fit first</option><option value="prestige">Prestige first</option><option value="catalogue" disabled={!metadataRanks.length}>Recent catalogue evidence first</option><option value="acoustic" disabled={!acousticRanks.length}>Acoustic comparison first</option></select></label><label>Stage<select value={stageFilter} onChange={e=>setStageFilter(e.target.value as typeof stageFilter)}><option value="all">All stages</option>{Object.entries(statuses).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label></div>
-      <div className="workspace-inline-actions"><label className="desk-check"><input type="checkbox" checked={adjacent} onChange={e=>setAdjacent(e.target.checked)}/> Include adjacent styles</label><label className="desk-check"><input type="checkbox" checked={routeOnly} onChange={e=>setRouteOnly(e.target.checked)}/> Listed demo routes only</label><button className="workspace-button-secondary" onClick={()=>download('artuper-label-matches.csv',makeDemoPackCsv(ranked,campaign.tracks),'text/csv;charset=utf-8')} disabled={!ranked.length}>Export all {ranked.length} matches</button></div>
+      <div className="workspace-inline-actions"><label>Search mode<select value={mode} onChange={e=>{setMode(e.target.value as SearchMode);setLimit(15)}}>{['Precision','Balanced','Discovery'].map(m=><option key={m}>{m}</option>)}</select></label><small>{mode==='Precision'?'Direct style only. Check audio evidence separately.':mode==='Balanced'?'Direct and related catalogue styles.':'Includes exploratory crossover styles for research.'} Saved contacts and name searches stay visible.</small><label className="desk-check"><input type="checkbox" checked={routeOnly} onChange={e=>setRouteOnly(e.target.checked)}/> Listed demo routes only</label><button className="workspace-button-secondary" onClick={()=>download('artuper-label-matches.csv',makeDemoPackCsv(ranked,campaign.tracks),'text/csv;charset=utf-8')} disabled={!ranked.length}>Export all {ranked.length} matches</button></div>
       <p>{visible.length} labels in this view. Fit is based on catalogue tags, not an acceptance prediction.</p>
-      <div className="desk-shortlist">{visible.slice(0,limit).map(r=>{const p=labelProfile(r.entry);return <button key={r.entry.name} className={'desk-label-row'+(selected===r.entry.name?' selected':'')} onClick={()=>select(r.entry.name)}><span><strong>{r.entry.name}</strong><small>{p?.tier??'Not assessed'} · {closed(r.entry)?'Closed / hold':r.entry.route==='submission'?'Listed demo route':'Research route'}</small></span><span><small>{styles?r.coverage+'/'+campaign.tracks.length+' tracks · '+r.direct+' direct':'Unranked'}</small><small>{statuses[records[r.entry.name]?.stage??'research']}</small>{evidence[r.entry.name]&&<small>{evidenceSummary(evidence[r.entry.name])}</small>}{metadataByName.get(r.entry.name)&&<small>Catalogue metadata match · {metadataByName.get(r.entry.name)?.matched}/{campaign.tracks.length} demos · {metadataByName.get(r.entry.name)?.references} release sources</small>}{vibeByName.get(r.entry.name)&&<small>Vibe priority {vibeByName.get(r.entry.name)?.priority}/100 · {vibeByName.get(r.entry.name)?.evidence}</small>}{acousticByName.get(r.entry.name)&&<small>Acoustic feature match {acousticByName.get(r.entry.name)?.score}/100 · {acousticByName.get(r.entry.name)?.references} refs</small>}</span></button>})}</div>
+      <div className="desk-shortlist">{visible.slice(0,limit).map(r=>{const p=labelProfile(r.entry);return <button key={r.entry.name} className={'desk-label-row'+(selected===r.entry.name?' selected':'')} onClick={()=>select(r.entry.name)}><span><strong>{r.entry.name}</strong><small>{!r.coverage?'Outside current matches':r.tracks.some(m=>m.basis==='Exploratory crossover')?'D · Explore only':r.direct?(vibeByName.get(r.entry.name)?.semanticReady?'A · Direct + audio evidence':'B · Direct style'):'C · Related style'} {r.tracks.filter(m=>m.match).map(m=>m.tag).join(' · ')}</small><small>{p?.tier??'Not assessed'} · {closed(r.entry)?'Closed / hold':r.entry.route==='submission'?'Listed demo route':'Research route'}</small></span><span><small>{styles?r.coverage+'/'+campaign.tracks.length+' tracks · '+r.direct+' direct':'Unranked'}</small><small>{statuses[records[r.entry.name]?.stage??'research']}</small>{evidence[r.entry.name]&&<small>{evidenceSummary(evidence[r.entry.name])}</small>}{metadataByName.get(r.entry.name)&&<small>Catalogue metadata match · {metadataByName.get(r.entry.name)?.matched}/{campaign.tracks.length} demos · {metadataByName.get(r.entry.name)?.references} release sources</small>}{vibeByName.get(r.entry.name)&&<small>Vibe priority {vibeByName.get(r.entry.name)?.priority}/100 · {vibeByName.get(r.entry.name)?.evidence}</small>}{acousticByName.get(r.entry.name)&&<small>Acoustic feature match {acousticByName.get(r.entry.name)?.score}/100 · {acousticByName.get(r.entry.name)?.references} refs</small>}</span></button>})}</div>
       {visible.length>limit&&<button className="workspace-button-secondary" onClick={()=>setLimit(v=>v+30)}>Show more ({visible.length-limit})</button>}
     </section>
     <section className="desk-section" id="label-pitch-editor"><h2>{entry?'Pitch to '+entry.name:'Personalised pitch'}</h2>
