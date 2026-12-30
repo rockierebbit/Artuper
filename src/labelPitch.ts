@@ -3,7 +3,7 @@ import {safeWebUrl} from './labelResearch';
 import {normalizeStyle} from './styleMatching';
 import type {AcousticProfile} from './acousticMatch';
 import type {RadarClip} from './radarClip';
-export type PitchTrack={title:string;style:string;psyFocus?:'main'|'influence'|'exclude';confirmed:boolean;bpm?:number;link?:string;acoustic?:AcousticProfile;radarClips?:RadarClip[]};
+export type PitchTrack={story?:string;title:string;style:string;psyFocus?:'main'|'influence'|'exclude';confirmed:boolean;bpm?:number;link?:string;acoustic?:AcousticProfile;radarClips?:RadarClip[]};
 export type PitchCampaign={artist:string;bio:string;playlist:string;tracks:PitchTrack[];unreleased:boolean};
 export type PitchTone='direct'|'warm'|'brief';
 export type PitchNotes={includePack?:boolean;recipient:string;reference:string;referenceUrl:string;observation:string;confirmed:boolean;personalLine:string;tone:PitchTone;selection:number[];routeChecked:boolean;exclusiveClear:boolean;contactType?:'email'|'form'|'instagram';contactValue?:string;contactSource?:string;routeCheckedAt?:string;followupAllowed?:boolean};
@@ -61,7 +61,8 @@ export function createPitch(c:PitchCampaign,n:PitchNotes,entry:DirectoryEntry){
   // Use only artist-authored observations, never turn a catalogue tag into a claim of having listened.
   const compatible=entry.exactStyles.find(s=>styles.some(t=>normalizeStyle(t)===normalizeStyle(s)));
   const reason=trim(n.personalLine)||reference||(compatible?'Given the '+compatible.toLowerCase()+' side of your catalogue, I wondered if this might be a fit.':'');
-  const description=styles.length===1?'I’d describe '+(tracks.length===1?'it':'them')+' as '+style.toLowerCase()+'.':style?((tracks.length===1?'It blends ':'The tracks blend ')+style.toLowerCase()+'.'):'';
+  const story=tracks.length===1 && typeof tracks[0].story==='string' ? trim(tracks[0].story).slice(0,320) : '';
+  const description=story || (styles.length===1?'I’d describe '+(tracks.length===1?'it':'them')+' as '+style.toLowerCase()+'.':style?((tracks.length===1?'It blends ':'The tracks blend ')+style.toLowerCase()+'.'):'');
   const body=[greeting,'',intro, ...(n.tone!=='brief'&&c.bio.trim()?[trim(c.bio)]:[]), ...(description?[description]:[]), ...(reason?[reason]:[]),''];
   const all=tracks.length===c.tracks.filter(t=>t.title.trim()).length;
   if(entry.url.startsWith('https://traxroom.com/d/')){ /* file supplied directly */ }else if(rules.individual){
@@ -89,4 +90,20 @@ export function singleMail(to:string,subject:string,body:string){
  const encode=(text:string)=>btoa(Array.from(new TextEncoder().encode(text),v=>String.fromCharCode(v)).join(''));
  const raw=encode(['To: '+to,'Subject: =?UTF-8?B?'+encode(subject)+'?=','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',encode(body).match(/.{1,76}/g)!.join('\r\n')].join('\r\n'));
  return raw.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+type CatalogueItem = {label:string;sourceLabel?:string;artist:string;title:string;url:string;genres:string[];released:string};
+export function catalogueSuggestion(label:string, tracks:PitchTrack[], releases:CatalogueItem[]){
+  const styles=new Set(tracks.filter(t=>t.confirmed).flatMap(t=>t.style.split(/[;,/]/).map(normalizeStyle)).filter(Boolean));
+  if(!styles.size)return;
+  const matches=releases.flatMap(r=>{
+    if(r.label!==label || (r.sourceLabel && r.sourceLabel!==label) || !safeWebUrl(r.url)
+       || !r.artist?.trim() || !r.title?.trim() || !Array.isArray(r.genres))return [];
+    const genre=r.genres.find(g=>typeof g==='string' && styles.has(normalizeStyle(g)));
+    if(!genre)return [];
+    const reference=trim(r.artist)+' — '+trim(r.title);
+    return [{reference,referenceUrl:r.url,genre, released:r.released||'',
+      observation:'Your release of “'+trim(r.title)+'” by '+trim(r.artist)+' caught my eye when I was looking for a home for '+(tracks.length===1?'this track.':'these demos.')}];
+  });
+  return matches.sort((a,b)=>b.released.localeCompare(a.released))[0];
 }

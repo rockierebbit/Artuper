@@ -11,7 +11,7 @@ import LabelIntelligence from './LabelProfileCard';
 import PrivateLabelResearch from './PrivateLabelResearch';
 import {loadResearch,researchSearch,safeWebUrl} from './labelResearch';
 import {buildResearchQueries,researchBrief} from './labelRadarResearch';
-import {singleMail,gmailDraft,blankCampaign,blankNotes,campaignKey,notesKey,createPitch,pitchWarnings,labelRules,validContact,selectedTracks,type PitchCampaign,type PitchNotes,type PitchTrack} from './labelPitch';
+import {catalogueSuggestion,singleMail,gmailDraft,blankCampaign,blankNotes,campaignKey,notesKey,createPitch,pitchWarnings,labelRules,validContact,selectedTracks,type PitchCampaign,type PitchNotes,type PitchTrack} from './labelPitch';
 import './label-desk.css';
 import LiveResearchPanel,{EvidenceDetails} from './LiveResearchPanel';
 import {readEvidence,evidenceSummary,rankMetadataLabels,type EvidenceMap,type ResearchEvidence} from './liveLabelResearch';
@@ -105,6 +105,9 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const entry=directory.find(e=>e.name===selected);
  const record=records[selected]??emptyRow();
  const notes=record.notes;
+ const suggestion=entry?catalogueSuggestion(entry.name,selectedTracks(campaign,notes,entry),releaseRefs):undefined;
+ const arContacts=entry && !entry.privateResearch
+   ? (getResearch(entry.name)?.people??[]).filter(p=>p.kind==='ar' && p.name.trim() && safeWebUrl(p.url)) : [];
  const pitch=entry?createPitch(campaign,notes,entry):{subject:'',body:''};
  const subject=record.subject??pitch.subject,body=record.body??pitch.body;
  const basis=JSON.stringify([campaign,notes.recipient,notes.reference,notes.referenceUrl,notes.observation,notes.confirmed,notes.personalLine,notes.tone,notes.includePack,notes.selection]);
@@ -147,7 +150,10 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const patch=(changes:Partial<PitchCampaign>)=>setCampaign(c=>({...c,...changes}));
  const patchTrack=(index:number,change:Partial<PitchTrack>)=>setCampaign(c=>({...c,tracks:c.tracks.map((t,i)=>i===index?{...t,...change}:t)}));
  function update(next:Partial<RecordRow>){if(!entry)return;setRecords(previous=>({...previous,[selected]:{...(previous[selected]??emptyRow()),...next}}));}
- function note(next:Partial<PitchNotes>){update({notes:{...notes,...next}});}
+ function note(next:Partial<PitchNotes>){
+   const reset='contactValue' in next || 'contactType' in next || 'contactSource' in next || next.routeChecked===false;
+   update({notes:{...notes,...(reset&&arContacts.some(p=>p.name===notes.recipient)?{recipient:''}:{}),...('selection' in next?{confirmed:false}:{}),...next}});
+ }
  function setContact(row:ResearchEvidence,value:string,type:'email'|'form'){note({contactType:type,contactValue:value,contactSource:row.url,routeChecked:false,routeCheckedAt:undefined});setNotice('Contact candidate filled from source. Check policy before confirming.');}
  function setReference(row:ResearchEvidence){note({reference:row.title,referenceUrl:row.url,confirmed:false});setNotice('Reference source added to pitch notes. Verify the release and write your own observation before using it.');}
  function select(name:string){setSelected(name);setDraftEdit(false);setNotice('');requestAnimationFrame(()=>document.getElementById('label-pitch-editor')?.scrollIntoView({block:'start',behavior:'smooth'}));}
@@ -244,6 +250,10 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
       <div className="desk-tracks">{campaign.tracks.map((t,i)=><div className="studio-item-card" key={i}><label>Track title<input value={t.title} onChange={e=>patchTrack(i,{title:e.target.value})}/></label>
        <label>Styles<input value={t.style} onChange={e=>patchTrack(i,{style:e.target.value,confirmed:false})} placeholder="Acid Techno / Hard Trance / Cinematic Techno"/></label>
        <label className="desk-check"><input type="checkbox" checked={t.confirmed} disabled={!t.style.trim()} onChange={e=>patchTrack(i,{confirmed:e.target.checked})}/> I confirm these styles</label>
+       <label>Track story (optional)
+        <textarea rows={3} maxLength={320} value={t.story??''} placeholder="What moment on the dance floor did you want to capture?" onChange={e=>patchTrack(i,{story:e.target.value})}/>
+        <small>{t.story?.length??0}/320 · Replaces the genre sentence when pitching this track alone. Leave blank for automatic text.</small>
+       </label>
        <div className="desk-fields"><label>BPM<input type="number" min="40" max="240" value={t.bpm??''} onChange={e=>patchTrack(i,{bpm:e.target.value?Number(e.target.value):undefined})}/></label><label>Individual private link<input type="url" value={t.link??''} onChange={e=>patchTrack(i,{link:e.target.value})} placeholder="Optional"/></label></div>
        {campaign.tracks.length>1&&<button className="workspace-button-secondary" onClick={()=>{if(Object.values(records).some(r=>r.notes.selection.length)){setNotice('Track selection has changed. Review each pitch before sending.');setRecords(old=>Object.fromEntries(Object.entries(old).map(([k,v])=>[k,{...v,notes:{...v.notes,selection:[]},subject:undefined,body:undefined}])));}patch({tracks:campaign.tracks.filter((_,index)=>index!==i)});}}>Remove track</button>}</div>)}</div>
       <div className="workspace-inline-actions"><button className="workspace-button-secondary" disabled={campaign.tracks.length>=10} onClick={()=>patch({tracks:[...campaign.tracks,{title:'',style:campaign.tracks[0]?.style??'',confirmed:false}]})}>Add track</button><button className="workspace-button-secondary" onClick={()=>download('artuper-label-desk-backup.json',JSON.stringify({campaign,records},null,2),'application/json')}>Export campaign & drafts</button></div>
@@ -277,6 +287,26 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
       <EvidenceDetails entry={entry} rows={evidence[entry.name]??[]} tracks={campaign.tracks} onReference={setReference} onContact={setContact}/>
       <div className="desk-fields"><label>Recipient name (only if known)<input value={notes.recipient} onChange={e=>note({recipient:e.target.value})} placeholder="A&R name, or leave empty"/></label><label>Tone<select value={notes.tone} onChange={e=>note({tone:e.target.value as PitchNotes['tone']})}><option value="direct">Direct & natural</option><option value="warm">Slightly warmer</option><option value="brief">Very short</option></select></label></div>
       <fieldset><legend>Select tracks for this label {rules?.individual?'(individual upload)':''}</legend>{campaign.tracks.map((t,i)=><label className="desk-check" key={i}><input type={rules?.individual?'radio':'checkbox'} name="selected-track" checked={notes.selection.length?notes.selection.includes(i):rules?.individual?i===0:true} onChange={e=>{const current=notes.selection.length?notes.selection:rules?.individual?[0]:campaign.tracks.map((_,j)=>j);note({selection:rules?.individual?[i]:e.target.checked?[...current,i]:current.filter(j=>j!==i).length?current.filter(j=>j!==i):[-1]});}}/>{t.title||'Track '+(i+1)}</label>)}</fieldset>
+      {suggestion&&<fieldset>
+        <legend>Catalogue suggestion · {suggestion.genre}</legend>
+        {link(suggestion.referenceUrl,suggestion.reference)} {suggestion.released}
+        <p>{suggestion.observation}</p>
+        <button type="button" disabled={!!notes.personalLine.trim()} onClick={()=>{
+          if((notes.reference||notes.observation||notes.referenceUrl)&&!confirm('Replace the current release and observation?'))return;
+          note({reference:suggestion.reference,referenceUrl:suggestion.referenceUrl,observation:suggestion.observation,confirmed:false});
+        }}>Use as draft</button>
+        <small>{notes.personalLine.trim()?'Your personal line takes precedence. Clear it to use this suggestion.':'Check the source and confirm the wording below before it appears in the pitch.'}</small>
+      </fieldset>}
+      {arContacts.length>0&&<fieldset><legend>A&amp;R · verify recipient</legend>
+        {arContacts.map(person=><div key={person.url+person.name}>
+          {link(person.url,person.name)} · {person.role}
+          <button type="button" disabled={!notes.routeChecked||!validContact(notes)||notes.recipient===person.name}
+            onClick={()=>{if(confirm('Have you verified that '+person.name+' handles demos at '+notes.contactValue+'? This replaces the greeting.'))note({recipient:person.name});}}>
+            Use name in greeting
+          </button>
+        </div>)}
+        <small>Verify the submission destination below first. For shared inboxes, leave the recipient blank.</small>
+      </fieldset>}
       <div className="desk-fields"><label>Reference release / artist<input value={notes.reference} onChange={e=>note({reference:e.target.value,confirmed:false})} placeholder="A release you actually checked"/></label><label>Evidence URL<input type="url" value={notes.referenceUrl} onChange={e=>note({referenceUrl:e.target.value,confirmed:false})} placeholder="Official catalogue or Beatport release"/></label></div>
       <label>Your own observation (a complete, honest sentence)<textarea rows={2} value={notes.observation} onChange={e=>note({observation:e.target.value,confirmed:false})} placeholder="e.g. The trance-like breakdown against the driving kick on [release] made me think of these tracks."/></label>
       <label className="desk-check"><input type="checkbox" disabled={!notes.reference.trim()||!safeWebUrl(notes.referenceUrl)||!notes.observation.trim()} checked={notes.confirmed} onChange={e=>note({confirmed:e.target.checked})}/> I checked the release and this is my genuine observation</label>
