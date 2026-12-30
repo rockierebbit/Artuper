@@ -1,3 +1,20 @@
+import {validProfile as validDemoAudio} from './libraryImport';
+function attachDemoProfiles(c:PitchCampaign,raw:string){
+ const data=JSON.parse(raw);
+ const key=(value:unknown)=>typeof value==='string'?value.trim().toLowerCase():'';
+ if(data?.format!=='artuper-demo-profiles-v1'||!key(c.artist)||key(data.artist)!==key(c.artist)||!Array.isArray(data.tracks)||!data.tracks.length||data.tracks.length>100)throw Error();
+ const used=new Set<string>();
+ const tracks=c.tracks.slice();
+ for(const row of data.tracks){
+  const title=key(row?.title);
+  const hits=tracks.filter(t=>key(t.title)===title);
+  if(!title||used.has(title)||hits.length!==1||!validDemoAudio(row.acoustic))throw Error();
+  used.add(title);
+  const i=tracks.indexOf(hits[0]);
+  if(!tracks[i].acoustic)tracks[i]={...tracks[i],acoustic:row.acoustic};
+ }
+ return tracks;
+}
 import {getResearch,peopleReviewed} from './peopleResearch';
 import {csvCell} from './labelExport';
 import {compareModels,files,modelFiles} from './labelModels';
@@ -244,6 +261,19 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
    </section>
    <div className="workflow-content">
     <section className="desk-section"><div className="desk-heading"><h2>Your demos</h2><a href="#demo-pack">Analyse three audio files</a></div>
+      <label>Import demo profiles<input type="file" accept=".json,application/json" onChange={async e=>{
+       const file=e.currentTarget.files?.[0];e.currentTarget.value='';
+       if(!file)return;
+       try{
+        if(file.size>5000000)throw Error();
+        const raw=await file.text();
+        const tracks=attachDemoProfiles(campaign,raw);
+        const count=tracks.filter((t,i)=>t!==campaign.tracks[i]).length;
+        setCampaign(current=>current===campaign?{...current,tracks}:current);
+        setNotice(count+' matching profiles available. Check the audio profile count below. Existing profiles are preserved.');
+       }catch{setNotice('Import skipped. Check the demo profile format, artist and unique track titles.');}
+      }}/></label>
+      <small>Local Artuper demo JSON · matches by artist and title. Keeps your links, styles and existing audio profiles.</small>
       <div className="desk-fields"><label>Artist<input value={campaign.artist} onChange={e=>patch({artist:e.target.value})} placeholder="Your artist name"/></label><label>Private playlist URL<input type="url" value={campaign.playlist} onChange={e=>patch({playlist:e.target.value})} placeholder="SoundCloud private listening link"/></label></div>
       <label>One-line bio (optional, factual)<input value={campaign.bio} onChange={e=>patch({bio:e.target.value})} placeholder="Your own short artist introduction"/></label>
       <label className="desk-check"><input type="checkbox" checked={campaign.unreleased} onChange={e=>patch({unreleased:e.target.checked})}/> All tracks are unreleased and available for consideration</label>
