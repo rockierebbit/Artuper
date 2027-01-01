@@ -117,3 +117,28 @@ test('A blank desk can start from a report without asserting unreleased status o
   assert.equal(result.campaign.unreleased,false);
   assert.throws(()=>prepareImport(raw,{...empty,playlist:'private'}));
 });
+
+test('Production Worker keeps the Cloudflare execution context separate from outbound fetch',async t=>{
+  const {default:worker}=await import('../worker/index.js');
+  const ctx={waitUntil(){},passThroughOnException(){}};
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    calls.push(url);
+    if(url.endsWith('/auth/keys'))return Response.json({key});
+    if(url.endsWith('/key'))return Response.json({data:{limit_remaining:1}});
+    if(url.endsWith('/search'))return Response.json({results:[]});
+    return outcome();
+  });
+  const run=req=>worker.fetch(req,{},ctx);
+  const init=await run(request('connect'));
+  const cookie=init.headers.get('set-cookie').split(';')[0];
+  const state=new URL(init.headers.get('location')).searchParams.get('state');
+  const callback=await run(new Request(origin+'/api/listen/callback?code=demo&state='+state,{headers:{cookie}}));
+  assert.equal(callback.headers.get('location'),'/#label-desk?listen=ready');
+  const current=await run(request('status',{Cookie:token}));
+  assert.deepEqual(await current.json(),{connected:true,remaining:1});
+  assert.equal((await run(upload())).status,200);
+  const search=await run(new Request(origin+'/api/research/search',{method:'POST',headers:{Origin:origin,Authorization:'Bearer tvly-example-key-123'},body:JSON.stringify({query:'acid techno label'})}));
+  assert.equal(search.status,200);
+  assert.deepEqual(calls,['https://openrouter.ai/api/v1/auth/keys','https://openrouter.ai/api/v1/key','https://openrouter.ai/api/v1/chat/completions','https://api.tavily.com/search']);
+});

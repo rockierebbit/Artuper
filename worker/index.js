@@ -33,4 +33,7 @@ export async function researchFetch(request,env,fetcher=fetch){
     return json({results:rows});
   }catch{return json({error:'Search unavailable or timed out. Try again later.'},502);}
 }
-export default {fetch:researchFetch};
+// Cloudflare supplies an ExecutionContext as argument three. Only tests inject a fetcher.
+export default {
+  fetch(request,env){return researchFetch(request,env);}
+};
