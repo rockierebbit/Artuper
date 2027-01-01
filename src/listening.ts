@@ -82,3 +82,29 @@ export function prepareImport(raw:string,c:PitchCampaign){
   const campaign={...c,unreleased:false,artist:data.artist,tracks};
   return {campaign,items:parseNotes(raw,campaign)};
 }
+
+// A title reference is for reading the previous review only. Never reuse it
+// for billing or matching a new file, which always requires a content hash.
+function referenceKey(artist:string,title:string){
+  return v+'last.'+JSON.stringify([titleKey(artist),titleKey(title)]);
+}
+export function linkReview(artist:string,title:string,hash:string){
+  if(artist.trim()&&title.trim()&&lookupResult(hash)?.model==='openai/gpt-6.3-astra')
+    localStorage.setItem(referenceKey(artist,title),hash);
+}
+export function previousReview(artist:string,title:string){
+  try{
+    const hash=localStorage.getItem(referenceKey(artist,title));
+    if(!hash||!/^[a-f0-9]{64}$/.test(hash))return null;
+    const r=lookupResult(hash);
+    return r?.model==='openai/gpt-6.3-astra'?r:null;
+  }catch{return null;}
+}
+
+export type Account={connected:boolean;remaining?:number|null};
+export function balanceAfter(before:Account,after:Account,cost:number|null):Account{
+  // OpenRouter can still serve the pre-request amount immediately after a paid call.
+  if(after.connected&&before.remaining!=null&&after.remaining!=null&&after.remaining>=before.remaining&&cost!==0)
+    return {connected:true};
+  return after;
+}

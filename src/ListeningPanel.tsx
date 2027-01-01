@@ -1,9 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
-import {isListeningResult,lookupResult,prepareImport,prepareDemo,remember,timecode,type ListeningResult} from './listening';
+import {balanceAfter,linkReview,previousReview,type Account,isListeningResult,lookupResult,prepareImport,prepareDemo,remember,timecode,type ListeningResult} from './listening';
 import type {PitchCampaign,PitchTrack} from './labelPitch';
 
 const base='/api/listen/';
-type Account={connected:boolean;remaining?:number|null};
 type Demo={audio:Blob;fingerprint:string;name:string;url:string};
 type Props={campaign:PitchCampaign;start:(c:PitchCampaign)=>void;patchTrack:(i:number,p:Partial<PitchTrack>)=>void};
 async function post(action:string,options:RequestInit={}){
@@ -34,7 +33,8 @@ export default function ListeningPanel({campaign,patchTrack,start}:Props){
   const seq=useRef(0);
   const running=useRef(false);
   const i=tracks[index]?index:0,t=tracks[i],id=keyOf(artist,t);
-  const candidate=demo?known:imported[id];
+  const saved=open&&!demo&&!imported[id]?previousReview(artist,t.title):null;
+  const candidate=demo?known:imported[id]??saved;
   const report=candidate&&(!t.acoustic?.duration||Math.abs(t.acoustic.duration-candidate.duration)<3)?candidate:undefined;
   const notes=report?.report;
   const valid=duration>=20&&duration<=600;
@@ -51,6 +51,12 @@ export default function ListeningPanel({campaign,patchTrack,start}:Props){
     post('status').then(data=>{if(active)setAccount(data);}).catch(e=>{if(active){setAccount({connected:false});setNotice(message(e));}});
     return ()=>{active=false;};
   },[open]);
+  useEffect(()=>{
+    if(!open||!account?.connected||account.remaining!==undefined||busy)return;
+    let active=true;
+    const timer=window.setTimeout(()=>{post('status').then(data=>{if(active)setAccount(data);}).catch(()=>{});},15000);
+    return ()=>{active=false;window.clearTimeout(timer);};
+  },[open,account?.connected,account?.remaining,busy]);
   useEffect(()=>()=>{if(demo)URL.revokeObjectURL(demo.url);},[demo]);
   useEffect(()=>{
     seq.current++;setDemo(null);setDuration(0);setKnown(null);approve(false);setStop(0);
@@ -65,7 +71,13 @@ export default function ListeningPanel({campaign,patchTrack,start}:Props){
       const cached=lookupResult(data.fingerprint);
       setDemo({...data,name:file.name,url:URL.createObjectURL(data.audio)});
       setKnown(cached??(imported[id]?.fingerprint===data.fingerprint?imported[id]:null));
-      if(cached)setNotice('Saved result for this exact file. No new charge.');
+      if(cached){
+        setNotice('Saved result for this exact file. No new charge.');
+        const simple=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
+        if(unique&&simple(t.title).length>=4&&simple(file.name).includes(simple(t.title))){
+          try{linkReview(artist,t.title,data.fingerprint);}catch{/* File cache remains accessible. */}
+        }
+      }
     }catch(e){if(n===seq.current)setNotice(message(e));}
   }
   async function analyse(){
@@ -85,9 +97,9 @@ export default function ListeningPanel({campaign,patchTrack,start}:Props){
       const item:ListeningResult={...data,duration,fingerprint:demo.fingerprint};
       if(!isListeningResult(item))throw Error('Invalid report. Check OpenRouter activity before retrying.');
       if(seq.current===n)setKnown(item);
-      try{remember(item);}catch{setNotice('The report is visible but could not be saved in this browser.');}
+      try{remember(item);linkReview(artist,t.title,item.fingerprint);}catch{setNotice('The report is visible but could not be saved in this browser.');}
       setAccount({connected:true});
-      try{setAccount(await post('status'));}catch{/* The completed report remains available. */}
+      try{setAccount(balanceAfter(status,await post('status'),item.cost));}catch{/* The completed report remains available. */}
     }catch(e){if(message(e).includes('session'))setAccount({connected:false});setNotice(message(e)+' No automatic retry.');}
     finally{setBusy('');running.current=false;approve(false);}
   }
@@ -113,7 +125,7 @@ export default function ListeningPanel({campaign,patchTrack,start}:Props){
     {!open?<small>Optional full-track analysis · styles, a 20-second preview and a pitch for labels and DJs.</small>:<>
       <div className="studio-item-card listen-account">
         <div><strong>{account?.connected?'Connected to OpenRouter':'OpenRouter · GPT-6.3 Astra'}</strong>
-          <p>{account?.connected?(account.remaining!=null?'Key limit remaining · $'+account.remaining.toFixed(3):'Check your key limit in OpenRouter.'):'Connect before selecting an MP3. We suggest a $1 key limit and one-hour expiry. Review both in OpenRouter.'}</p>
+          <p>{account?.connected?(account.remaining!=null?'Key limit remaining · $'+account.remaining.toFixed(3):account.remaining===undefined?'Refreshing the key limit…':'Check your key limit in OpenRouter.'):'Connect before selecting an MP3. We suggest a $1 key limit and one-hour expiry. Review both in OpenRouter.'}</p>
           <a target="_blank" rel="noreferrer" href="https://openrouter.ai/settings/keys">Manage or revoke keys</a>
         </div>
         {account?.connected?<button className="workspace-button-secondary" disabled={!!busy} onClick={async()=>{
@@ -150,6 +162,7 @@ export default function ListeningPanel({campaign,patchTrack,start}:Props){
       {report&&notes&&<div className="studio-item-card listen-report">
         <div className="desk-heading"><strong>{t.title} · {report.model==='imported'?'Imported notes':'GPT-6.3 Astra'}</strong>
           <small>{timecode(report.duration)}{report.cost!=null?' · $'+report.cost.toFixed(4):''}</small></div>
+        {saved&&<small>Previous analysis for this artist and title. Select the MP3 to verify the version and play the excerpt.</small>}
         <h3>{styles}</h3>
         <p>{notes.evidence}</p><small>{notes.caveat}</small>
         <strong>Preview · {timecode(notes.start)} – {timecode(notes.start+20)}</strong>
@@ -158,7 +171,7 @@ export default function ListeningPanel({campaign,patchTrack,start}:Props){
         <p><strong>Current styles · </strong>{t.style||'None'}</p>
         <p><strong>Pitch suggestion · </strong>{notes.pitch}</p>
         <div className="workspace-inline-actions">
-          <button className="workspace-button-primary" disabled={!!busy||!unique||notes.styles.includes('Other')||!styles||(t.confirmed&&styles===t.style)||!!demo&&!matching}
+          <button className="workspace-button-primary" disabled={!!busy||!!saved||!unique||notes.styles.includes('Other')||!styles||(t.confirmed&&styles===t.style)||!!demo&&!matching}
             onClick={()=>{patchTrack(i,{style:styles,confirmed:true});setNotice('Styles confirmed for '+t.title+'. Label and DJ matches now use these styles.');}}>Confirm styles for matching</button>
           <button className="workspace-button-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(notes.pitch);setNotice('Pitch copied.');}catch{setNotice('Select and copy the pitch above.');}}}>Copy pitch</button>
         </div>

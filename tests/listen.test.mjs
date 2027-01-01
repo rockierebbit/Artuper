@@ -142,3 +142,24 @@ test('Production Worker keeps the Cloudflare execution context separate from out
   assert.equal(search.status,200);
   assert.deepEqual(calls,['https://openrouter.ai/api/v1/auth/keys','https://openrouter.ai/api/v1/key','https://openrouter.ai/api/v1/chat/completions','https://api.tavily.com/search']);
 });
+test('Last review follows artist and title but cannot replace a different master or an imported note',async()=>{
+  const {linkReview,previousReview}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].contents).toString('base64'));
+  const local=new Map();
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{setItem:(k,v)=>local.set(k,v),getItem:k=>local.get(k)}});
+  const item={model:'openai/gpt-6.3-astra',report,cost:0.1,duration:120,fingerprint:'b'.repeat(64)};
+  remember(item);linkReview('Artist','Demo',item.fingerprint);
+  assert.deepEqual(previousReview('artist',' demo '),item);
+  assert.equal(previousReview('Other','Demo'),null);
+  assert.equal(lookupResult('a'.repeat(64)),null);
+  const note={...item,model:'imported',fingerprint:'c'.repeat(64)};
+  remember(note);linkReview('Artist','Demo',note.fingerprint);
+  assert.deepEqual(previousReview('Artist','Demo'),item);
+});
+test('Do not show a stale credit limit immediately after a charge',async()=>{
+  const {balanceAfter}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].contents).toString('base64'));
+  const before={connected:true,remaining:1},after={connected:true,remaining:0.916};
+  assert.deepEqual(balanceAfter(before,before,0.084),{connected:true});
+  assert.deepEqual(balanceAfter(before,after,0.084),after);
+  assert.deepEqual(balanceAfter(before,{connected:false},0.084),{connected:false});
+  assert.deepEqual(balanceAfter(before,before,0),before);
+});
