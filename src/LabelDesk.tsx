@@ -1,3 +1,4 @@
+import {weightedMatch,describeMatch,rankTrial} from './weightedMatch';
 import ListeningPanel from './ListeningPanel';
 import {validProfile as validDemoAudio} from './libraryImport';
 function attachDemoProfiles(c:PitchCampaign,raw:string){
@@ -105,6 +106,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const metadataByName=new Map(metadataRanks.map(r=>[r.label,r]));
  const matchingRefs=useMemo(()=>refs.filter(r=>sourceCorroboration(r).status!=='imprint conflict'),[refs]);
  const [engines,setEngines]=useState([...files.keys()]);
+ const [weighted,setWeighted]=useState(false);
  const [recentAudio,setRecentAudio]=useState(false);
  const comparisons=useMemo(()=>campaign.tracks.map(track=>{
    if(!track.acoustic||!track.confirmed)return [];
@@ -205,6 +207,8 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
      })}
      <small>Each model votes separately on compatible catalogues. Scores add 1 / (3 + rank) for each vote. More coverage can raise a label’s position. This combined ranking is experimental.</small>
     </details>
+    <label className="desk-check"><input type="checkbox" checked={weighted} onChange={e=>setWeighted(e.target.checked)}/> Test weighted ranking for submission routes</label>
+    {weighted&&<small>Audio 50% · first style 30% · other styles 10% · tempo and dynamics 10%. Missing signals are neutral. Original positions are shown alongside each suggestion. This does not change sending or credit allocation.</small>}
     <label className="desk-check"><input type="checkbox" checked={recentAudio} onChange={e=>setRecentAudio(e.target.checked)}/> Limit audio comparisons to dated references with source links from the last two years</label>
     <div className="desk-tracks">{campaign.tracks.map((track,index)=>{
       const psy=track.psyFocus??(/psy[ -]?trance/i.test(track.style)?'main':'influence');
@@ -214,9 +218,11 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
       const routeByName=new Map(directory.map(e=>[labelKey(e.name),e]));
       const audioRank=(name:string)=>byLabel.get(labelKey(name))?.rank??Infinity;
       const matches=ranked.filter(r=>r.tracks[index]?.match);
-      const routes=matches.filter(r=>(psy==='main'||!specialist(r.entry.name))&&r.entry.route==='submission'&&!closed(r.entry)&&!records[r.entry.name]?.sentAt&&['research','ready'].includes(records[r.entry.name]?.stage??'research')&&labelRules(r.entry).min<=1)
+      const baseline=matches.filter(r=>(psy==='main'||!specialist(r.entry.name))&&r.entry.route==='submission'&&!closed(r.entry)&&!records[r.entry.name]?.sentAt&&['research','ready'].includes(records[r.entry.name]?.stage??'research')&&labelRules(r.entry).min<=1)
         .map(r=>({entry:r.entry,hit:r.tracks[index],fit:evaluateVibe(r.entry.name,track,r.tracks[index].match===3?100:65,recommendRadarGenres(track.style,track.bpm),null,matchingRefs,releaseRefs)}))
         .sort((a,b)=>b.hit.match-a.hit.match||audioRank(a.entry.name)-audioRank(b.entry.name)||Number(b.fit.semanticReady)-Number(a.fit.semanticReady)||b.fit.priority-a.fit.priority);
+      const {rows:routes,applied}=rankTrial(baseline,weighted,row=>
+        weightedMatch(track,row.entry,byLabel.get(labelKey(row.entry.name)),row.fit.metadata.medianBpm));
       return <article className="studio-item-card" key={index}>
         <h3>{track.title.trim()||'Track '+(index+1)}</h3>
         <label>Psytrance specialist labels (Iboga and Mutant Disco)<select value={psy} onChange={e=>patchTrack(index,{psyFocus:e.target.value as PitchTrack['psyFocus']})}><option value="main">Include</option><option value="influence">Influence only · lower priority, no outreach</option><option value="exclude">Exclude</option></select></label>
@@ -242,11 +248,14 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
           <h4>Submission routes</h4>
           {track.radarClips?.[0]&&<p>Suggested LabelRadar excerpt · {track.radarClips[0].start}–{track.radarClips[0].end} s · Preview in LabelRadar Desk before spending credits.</p>}
           <small>{routes.length} listed routes · {matches.filter(r=>closed(r.entry)).length} on hold</small>
-          {routes.map(({entry:e,hit,fit},position)=>{
+          {weighted&&!applied&&routes.length>0&&<small>Original ranking retained. No secondary genre or independent audio is available for these routes.</small>}
+          {routes.map(({entry:e,hit,fit,original,test},position)=>{
+            const explanation=applied&&test&&<small>#{position+1} · previously #{original} · {describeMatch(test)}{fit.metadata.genreConflict?' · Catalogue conflict, review only':''}</small>;
             const saved=records[e.name];
             const existing=!!(saved?.body||saved?.subject||saved?.notes.selection.length);
-            if(position>=4)return <details key={e.name}><summary>{e.name} · {hit.tag} {byLabel.has(labelKey(e.name))&&'· Audio #'+audioRank(e.name)}</summary><p>{e.guidance}</p>{link(e.url,"Check instructions")} <button type="button" onClick={()=>select(e.name)}>Review label</button></details>;return <div key={e.name} className="studio-item-card">
+            if(position>=4)return <details key={e.name}><summary>{e.name} · {hit.tag} {byLabel.has(labelKey(e.name))&&'· Audio #'+audioRank(e.name)}</summary>{explanation}<p>{e.guidance}</p>{link(e.url,"Check instructions")} <button type="button" onClick={()=>select(e.name)}>Review label</button></details>;return <div key={e.name} className="studio-item-card">
              <strong>{e.name}</strong>
+             {explanation}
              <p>{hit.match===3?'Direct':'Adjacent'} · {hit.tag} · {byLabel.has(labelKey(e.name))?'Audio #'+audioRank(e.name):'No independent audio rank'}</p>
              <small>{e.guidance} {e.checkedAt&&'Checked '+e.checkedAt}</small>
              <div className="workspace-inline-actions">{link(e.url,'Check instructions')}

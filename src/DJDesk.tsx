@@ -1,3 +1,5 @@
+import {weightedMatch,describeMatch,compareWeighted} from './weightedMatch';
+import {compareModels} from './labelModels';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {findOutreach,instagramHandle,type DirectoryEntry} from './outreachDirectory';
 import {rankDemoPack} from './demoPackRanking';
@@ -6,7 +8,7 @@ import {blankDJNotes,djLead,djPitch,djQueries,djSource,djWarnings,type DJNotes,t
 import {runSearch} from './liveLabelResearch';
 import {safeWebUrl,researchSearch} from './labelResearch';
 import {loadLocal,saveLocal,readTracker,latestOutcome,logSubmission,downloadText} from './contactTracker';
-import {readAcousticReferences,rankAcousticLabels,type AcousticReference} from './acousticMatch';
+import {artistOverlap,labelKey,readAcousticReferences,rankAcousticLabels,type AcousticReference} from './acousticMatch';
 import AcousticMatchPanel from './AcousticMatchPanel';
 import './label-desk.css';
 const notesKey='artuper.dj-notes.v1',leadsKey='artuper.dj-leads.v1',sourcesKey='artuper.dj-sources.v1';
@@ -23,17 +25,33 @@ export default function DJDesk(){
  useEffect(()=>{saveLocal(leadsKey,leads)},[leads]);useEffect(()=>{saveLocal(sourcesKey,sources)},[sources]);
  const styles=[...new Set(campaign.tracks.flatMap(t=>t.style.split(/[;,/]/).map(s=>s.trim()).filter(Boolean)))].join(' / ');
  const directory=useMemo(()=>findOutreach('DJ','',false,true,leads).map(r=>r.entry),[leads]);
- const matches=rankDemoPack(campaign.tracks,'DJ',leads,adjacent),byName=new Map(matches.map(r=>[r.entry.name,r]));
- const acoustic=new Map(rankAcousticLabels(campaign.tracks,refs).map(r=>[r.label,r]));
+ const [testIndex,setTestIndex]=useState(0);
+ const testTrack=sort==='weighted'&&campaign.tracks[testIndex]?.confirmed?campaign.tracks[testIndex]:undefined;
+ const testAudio=useMemo(()=>{
+   if(!testTrack?.confirmed||!testTrack.acoustic)return new Map<string,ReturnType<typeof compareModels>[number]>();
+   const demo={artist:campaign.artist,title:testTrack.title};
+   const pool=refs.filter(r=>!artistOverlap(r,demo));
+   return new Map(compareModels(testTrack.acoustic,pool,false).map(r=>[labelKey(r.label),r]));
+ },[testTrack,campaign.artist,refs]);
+ const activeTracks=testTrack?[testTrack]:campaign.tracks;
+ const matches=rankDemoPack(activeTracks,'DJ',leads,adjacent),byName=new Map(matches.map(r=>[r.entry.name,r]));
+ const weightedRows=new Map(testTrack&&testTrack.confirmed?matches.map(({entry})=>
+   [entry.name,weightedMatch(testTrack,entry,testAudio.get(labelKey(entry.name)))] as const):[]);
+ const acoustic=new Map(rankAcousticLabels(activeTracks,refs).map(r=>[r.label,r]));
  const latest=(name:string)=>tracker.filter(r=>r.kind==='DJ'&&r.name===name).sort((a,b)=>b.sentAt.localeCompare(a.sentAt))[0];
  const all=directory.filter(e=>!styles||byName.has(e.name)||!!notes[e.name]||search.trim()&&e.name.toLowerCase().includes(search.toLowerCase()));
  const sorted=all.filter(e=>(!search||e.name.toLowerCase().includes(search.toLowerCase()))&&(!routeOnly||e.route==='submission')&&(filter==='all'||filter==='unsent'&&!latest(e.name)||filter==='sent'&&!!latest(e.name))).sort((a,b)=>
   sort==='acoustic'?((acoustic.get(b.name)?.score??-1)-(acoustic.get(a.name)?.score??-1)) : sort==='promo'?Number(b.route==='submission')-Number(a.route==='submission')||((byName.get(b.name)?.score??0)-(byName.get(a.name)?.score??0)):((byName.get(b.name)?.score??0)-(byName.get(a.name)?.score??0))||Number(b.route==='submission')-Number(a.route==='submission')||Number(a.djTier==='Established')-Number(b.djTier==='Established'));
+ if(testTrack?.confirmed)sorted.sort((a,b)=>{
+   const x=weightedRows.get(a.name),y=weightedRows.get(b.name);
+   if(!x||!y)return Number(!!y)-Number(!!x);
+   return (byName.get(b.name)?.direct??0)-(byName.get(a.name)?.direct??0)||compareWeighted(x,y);
+ });
  const e=directory.find(r=>r.name===selected),n={...blankDJNotes(),...notes[selected]},result=e?djPitch(campaign,n,e):{subject:'',body:''},basis=JSON.stringify([campaign,n]),custom=customDraft[selected],body=custom?.body??result.body;
  const warnings=e?djWarnings(campaign,n,e):[];if(custom&&custom.basis!==basis)warnings.push('Campaign or contact notes changed. Regenerate the edited draft.');
  const alreadySent=tracker.some(old=>old.kind==='DJ'&&old.name===selected&&old.artist===campaign.artist&&old.tracks.includes(campaign.tracks[n.index]?.title??'')&&latestOutcome(old)!=='withdrawn');
  const patch=(p:Partial<DJNotes>)=>setNotes(prev=>({...prev,[selected]:{...blankDJNotes(),...prev[selected],...p}}));
- function choose(name:string){setSelected(name);if(!notes[name]){const m=byName.get(name);const i=m?m.tracks.reduce((best,t,j)=>t.match>m.tracks[best].match?j:best,0):0;setNotes(prev=>({...prev,[name]:{...blankDJNotes(),index:i}}));}setStatus('');requestAnimationFrame(()=>document.getElementById('dj-editor')?.scrollIntoView({block:'start',behavior:'smooth'}));}
+ function choose(name:string){setSelected(name);if(!notes[name]){const m=byName.get(name);const i=testTrack?testIndex:m?m.tracks.reduce((best,t,j)=>t.match>m.tracks[best].match?j:best,0):0;setNotes(prev=>({...prev,[name]:{...blankDJNotes(),index:i}}));}setStatus('');requestAnimationFrame(()=>document.getElementById('dj-editor')?.scrollIntoView({block:'start',behavior:'smooth'}));}
  function contact(channel:DJNotes['channel'],destination:string,source:string){patch({channel,destination,source,confirmed:false});setStatus('Candidate filled. Verify it before sending.');}
  async function copy(text:string){try{await navigator.clipboard.writeText(text);setStatus('Copied. Nothing was sent.');}catch{setStatus('Select and copy the message manually.');}}
  const queries=djQueries(styles),selectedQueries=e?djQueries(styles,e.name):[];
@@ -60,9 +78,15 @@ export default function DJDesk(){
  {discovery.length>0&&<details><summary>Discovery sources ({discovery.length})</summary>{discovery.map(r=><p key={r.url}>{link(r.url,r.title)} · {r.kind} <small>{r.snippet.slice(0,200)}</small></p>)}</details>}
  <details><summary>Add a DJ manually</summary><AddLead onAdd={adopt}/></details></section>
  <section className="desk-section"><h2>DJ shortlist</h2><div className="desk-stats"><span><strong>{directory.length}</strong>directory DJs / radio</span><span><strong>{matches.length}</strong>style leads</span><span><strong>{directory.filter(d=>d.route==='submission').length}</strong>listed promo routes</span><span><strong>{tracker.filter(r=>r.kind==='DJ').length}</strong>recorded sends</span></div>
- <div className="desk-fields"><label>Search by name<input value={search} onChange={v=>{setSearch(v.target.value);setLimit(15)}}/></label><label>Rank by<select value={sort} onChange={v=>setSort(v.target.value)}><option value="fit">Style fit</option><option value="promo">Invited promo routes first</option><option value="acoustic" disabled={!acoustic.size}>Acoustic similarity</option></select></label><label>Filter<select value={filter} onChange={v=>setFilter(v.target.value)}><option value="all">All</option><option value="unsent">Not contacted</option><option value="sent">Contacted</option></select></label></div>
+ <div className="desk-fields"><label>Search by name<input value={search} onChange={v=>{setSearch(v.target.value);setLimit(15)}}/></label><label>Rank by<select value={sort} onChange={v=>{
+   setSort(v.target.value);setLimit(15);
+   if(v.target.value==='weighted')setTestIndex(campaign.tracks.findIndex(t=>t.confirmed&&t.style.trim()));
+ }}><option value="fit">Style fit</option><option value="weighted" disabled={!campaign.tracks.some(t=>t.confirmed&&t.style.trim())}>Weighted by track (test)</option><option value="promo">Invited promo routes first</option><option value="acoustic" disabled={!acoustic.size}>Acoustic similarity</option></select></label><label>Filter<select value={filter} onChange={v=>setFilter(v.target.value)}><option value="all">All</option><option value="unsent">Not contacted</option><option value="sent">Contacted</option></select></label></div>
+ {sort==='weighted'&&<div className="desk-fields"><label>Rank DJs for<select value={testIndex} onChange={e=>{setTestIndex(Number(e.target.value));setLimit(15)}}>
+   {campaign.tracks.map((t,i)=>t.confirmed&&t.style.trim()?<option key={i} value={i}>{t.title||'Track '+(i+1)} · {t.style}</option>:null)}
+ </select></label><small>Audio 50% · first style 30% · other styles 10% · tempo and dynamics 10%. Missing signals are neutral. Existing pitch selections stay unchanged.</small></div>}
  <div className="workspace-inline-actions"><label className="desk-check"><input type="checkbox" checked={adjacent} onChange={v=>setAdjacent(v.target.checked)}/>Include nearby styles</label><label className="desk-check"><input type="checkbox" checked={routeOnly} onChange={v=>setRouteOnly(v.target.checked)}/>Listed promo intake only</label><button onClick={()=>downloadText('artuper-dj-directory.json',JSON.stringify(sorted,null,2),'application/json')}>Export {sorted.length} leads</button></div>
- <div className="desk-shortlist">{sorted.slice(0,limit).map(d=><button className={'desk-label-row'+(selected===d.name?' selected':'')} key={d.name} onClick={()=>choose(d.name)}><span><strong>{d.name}</strong><small>{d.djTier||'Unassessed'} · {d.route==='submission'?'Published promo route':d.route==='instagram'?'Instagram profile':'Research'}</small></span><span><small>{byName.get(d.name)?.direct??0} direct / {byName.get(d.name)?.coverage??0} matching tracks</small><small>{latest(d.name)?latestOutcome(latest(d.name)!):notes[d.name]?.confirmed?'Contact reviewed':'Needs review'}</small>{acoustic.has(d.name)&&<small>Audio {acoustic.get(d.name)?.score}/100</small>}</span></button>)}</div>{sorted.length>limit&&<button onClick={()=>setLimit(v=>v+25)}>Show {Math.min(25,sorted.length-limit)} more</button>}{!sorted.length&&<p>No current matches. Confirm styles or add a new lead.</p>}</section>
+ <div className="desk-shortlist">{sorted.slice(0,limit).map(d=><button className={'desk-label-row'+(selected===d.name?' selected':'')} key={d.name} onClick={()=>choose(d.name)}><span><strong>{d.name}</strong><small>{d.djTier||'Unassessed'} · {d.route==='submission'?'Published promo route':d.route==='instagram'?'Instagram profile':'Research'}</small></span><span><small>{byName.get(d.name)?.direct??0} direct / {byName.get(d.name)?.coverage??0} matching tracks</small><small>{latest(d.name)?latestOutcome(latest(d.name)!):notes[d.name]?.confirmed?'Contact reviewed':'Needs review'}</small>{weightedRows.has(d.name)&&<small>{describeMatch(weightedRows.get(d.name)!)}</small>}{!testTrack&&acoustic.has(d.name)&&<small>Audio {acoustic.get(d.name)?.score}/100</small>}</span></button>)}</div>{sorted.length>limit&&<button onClick={()=>setLimit(v=>v+25)}>Show {Math.min(25,sorted.length-limit)} more</button>}{!sorted.length&&<p>No current matches. Confirm styles or add a new lead.</p>}</section>
  <section className="desk-section"><details><summary>Compare actual audio with a DJ’s selections (optional)</summary><AcousticMatchPanel tracks={campaign.tracks} patchTrack={patchTrack} refs={refs} setRefs={setRefs} labels={directory.map(d=>d.name).sort()} selected={selected}/><small>Use only reference files you have permission to access. Acoustic metrics are separate from setlist metadata.</small></details></section>
  <section className="desk-section" id="dj-editor"><h2>{e?'Promo for '+e.name:'Select a DJ to prepare a pitch'}</h2>{e&&<>
  <div className="studio-item-card"><p>{e.evidence}</p><p>{link(e.evidenceUrl,'Musical evidence')} · {link(e.url,'Listed artist / promo page')} · {link(researchSearch(e.name,'site:1001tracklists.com DJ set tracklist'),'Tracklists')} · {link(researchSearch(e.name,'official Instagram artist'),'Find official Instagram')}</p><p>{e.guidance}</p><small>Profile/source checked {e.checkedAt??'not recorded'} · verify actual destination now.</small></div>
