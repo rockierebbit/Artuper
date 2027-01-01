@@ -28,3 +28,9 @@
 .label-desk .live-research .desk-query-list button{display:inline-block;margin-left:6px;padding:4px 8px;font-size:.75rem}
 .label-desk .live-research .desk-query-list p{margin:4px 0}
 .label-desk .desk-section details>.studio-item-card{margin-top:10px;overflow-wrap:anywhere}
+.label-desk .listen-account{display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;gap:14px}
+.label-desk .listen-account p,.label-desk .listen-report p{margin:4px 0;line-height:1.55}
+.label-desk .listen-report{display:grid;gap:10px}
+.label-desk .listen audio{width:100%}
+.label-desk .listen strong,.label-desk .listen p{overflow-wrap:anywhere}
+.label-desk .listen select,.label-desk .listen input[type=file]{min-width:0;width:100%}

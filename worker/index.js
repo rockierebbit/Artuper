@@ -1,8 +1,10 @@
+import {listenFetch} from './listen.js';
 // The search adapter uses the artist's own Tavily API key. No shared paid key,
 // raw music, private demo URL, account log, cookie, or persistent credential.
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export async function researchFetch(request,env,fetcher=fetch){
   const u=new URL(request.url);
+  if(u.pathname.startsWith('/api/listen/'))return listenFetch(request,fetcher);
   if(u.pathname==='/api/research/status'&&request.method==='GET')return json({available:true,provider:'tavily',mode:'user-key',creditsPerSearch:1});
   if(u.pathname!=='/api/research/search'){
     if(u.pathname.startsWith('/api/research/'))return json({error:'Not found'},404);

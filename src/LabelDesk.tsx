@@ -1,3 +1,4 @@
+import ListeningPanel from './ListeningPanel';
 import {validProfile as validDemoAudio} from './libraryImport';
 function attachDemoProfiles(c:PitchCampaign,raw:string){
  const data=JSON.parse(raw);
@@ -92,7 +93,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  const [showResearch,setShowResearch]=useState(false);
  const [confirmClear,setConfirmClear]=useState(false);
  useEffect(()=>{setStorageOK(save(campaignKey,campaign)&&save(notesKey,records));},[campaign,records]);
- useEffect(()=>{if(initialLabel)setSelected(initialLabel);window.scrollTo(0,0);},[initialLabel]);
+ useEffect(()=>{if(initialLabel)setSelected(initialLabel);if(!location.hash.includes("?listen="))window.scrollTo(0,0);},[initialLabel]);
  const styles=[...new Set(campaign.tracks.flatMap(t=>t.style.split(/[;,/]/).map(s=>s.trim()).filter(Boolean)))].join(' / ');
  const researchStyles=extraStyles.trim()||styles;
  const directory=useMemo(()=>findOutreach('Label','',false,true,imported).map(x=>x.entry),[imported]);
@@ -184,6 +185,7 @@ export default function LabelDesk({onBack,initialLabel}:{onBack:()=>void;initial
  {chosen.length>0&&<DirectMail {...chosen[0]} batch={chosen}/>}</section>
    <PeopleFinder directory={directory} select={select} closed={closed}/>
    <div className="workflow-heading"><h1>Find the right label.</h1><p className="workflow-question">Research, personalise and track every demo submission.</p><p>Start with your listening links, or bring in your analysed Demo Pack. No audio upload required. Nothing is sent automatically.</p></div>
+   <ListeningPanel campaign={campaign} patchTrack={patchTrack} start={next=>setCampaign(c=>c===campaign?next:c)}/>
    <section className="desk-section" aria-label="A&R review">
     <h2>One demo at a time</h2>
     <p>Confirm each track’s styles below. These suggestions use your tags and catalogue evidence when available. Listed routes still need a live check. Nothing is sent here.</p>
